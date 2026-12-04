@@ -1,0 +1,45 @@
+{
+  "name": "dsh-input-assistant",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "输入助手 — Native references, conversation input history, and local completion for DeepSeek Harness.",
+  "keywords": ["dsh-plugin", "deepseek-harness", "composer", "input-assistant", "输入助手"],
+  "repository": { "type": "git", "url": "git+https://github.com/xiaochouxia11/dsh-input-assistant.git" },
+  "bugs": { "url": "https://github.com/xiaochouxia11/dsh-input-assistant/issues" },
+  "license": "MIT",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "README.en.md",
+    "CHANGELOG.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "devDependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "scripts": {
+    "test": "node --test test"
+  }
+}

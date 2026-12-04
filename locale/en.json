@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "title": "Input Assistant",
+    "description": "Select the paperclip in the composer toolbar to open the native file and conversation picker. Input history and Tab completion stay local, with no extra model requests. The native plus and slash menus stay intact. Disabling hides the controls without erasing stored history."
+  },
+  "context": "Add context",
+  "contextHint": "Reference a file or conversation (same as typing @)",
+  "complete": "Complete",
+  "history": "History",
+  "keysTab": "Tab",
+  "tick": "·",
+  "keysEsc": "Esc",
+  "keysAlt": "Alt+↑/↓",
+  "cycle": "cycle",
+  "dismiss": "dismiss",
+  "tipHistory": "↑ recalls earlier input",
+  "tipContext": "@ references a file or conversation",
+  "tipCommand": "/ commands and panels",
+  "tipClose": "Don't show again",
+  "scope": "History stays in this conversation, on this machine"
+}

@@ -1,0 +1,7 @@
+# Composer context plugin: the host half is a no-op, every surface lives in
+# the client module. Disabling this row removes the tool-row control, the
+# history recall and the completion hint; the shipped + menu and / commands
+# are never touched.
+- insert:
+    - id: input-assistant
+      name: 'dsh-input-assistant'
