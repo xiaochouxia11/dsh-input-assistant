@@ -3,5 +3,5 @@
 # history recall and the completion hint; the shipped + menu and / commands
 # are never touched.
 - insert:
-    - id: input-assistant
-      name: 'dsh-input-assistant'
+    - id: input-recall
+      name: 'dsh-input-recall'

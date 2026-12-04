@@ -55,7 +55,7 @@ await import(pathToFileURL(entry).href);
 
 test('the client module registers itself with the host loader', () => {
   assert.ok(loaded !== null, 'window.__ModuleLoader__.load must be called');
-  assert.equal(loaded.id, 'dsh-input-assistant');
+  assert.equal(loaded.id, 'dsh-input-recall');
   assert.equal(typeof loaded.factory, 'function');
 });
 
@@ -104,10 +104,10 @@ test('both surfaces register on the documented session slots', () => {
   const left = registered.find((row) => row.name === 'conversation.input.left');
   const dock = registered.find((row) => row.name === 'conversation.composer.dock');
   assert.ok(left, 'the context control must register on conversation.input.left');
-  assert.equal(left.id, 'dsh-input-assistant:context');
+  assert.equal(left.id, 'dsh-input-recall:context');
   assert.equal(left.order, 20);
   assert.ok(dock, 'the assist row must register on conversation.composer.dock');
-  assert.equal(dock.id, 'dsh-input-assistant:assist');
+  assert.equal(dock.id, 'dsh-input-recall:assist');
   assert.equal(dock.order, 10);
   assert.equal(dock.inject, undefined, 'sessionId arrives as a slot standard prop, not a registration inject');
   assert.equal(typeof dock.render, 'function');

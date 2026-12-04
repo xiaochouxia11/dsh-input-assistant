@@ -1,5 +1,5 @@
 /**
- * dsh-input-assistant — client module.
+ * dsh-input-recall — client module.
  *
  * WHAT THIS ADDS, AND WHY IT LOOKS DIFFERENT FROM CODEX
  * Codex puts a `+` beside the composer that mixes three jobs: attach files,
@@ -84,12 +84,12 @@
   if (typeof window === 'undefined' || window.__ModuleLoader__ === undefined) return;
 
   window.__ModuleLoader__.load({
-    id: 'dsh-input-assistant',
+    id: 'dsh-input-recall',
     factory(require) {
       const React = require('react');
       const h = React.createElement;
 
-      const TIPS_KEY = 'dsh-input-assistant:v1:tips-off';
+      const TIPS_KEY = 'dsh-input-recall:v1:tips-off';
       const SLOT_LEFT = 'conversation.input.left';
       const SLOT_DOCK = 'conversation.composer.dock';
 
@@ -159,25 +159,25 @@
       const CSS = [
         // Theme tokens are the harness aliases (--dsw-alias-*), so the row
         // follows light/dark with the rest of the shell instead of guessing.
-        '.dsh-input-assistant-dock{display:flex;align-items:center;gap:8px;min-width:0;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));}',
-        '.dsh-input-assistant-dock:empty{display:none;}',
-        '.dsh-input-assistant-ctx{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary,inherit);cursor:pointer;}',
-        '.dsh-input-assistant-ctx:hover{background:color-mix(in srgb,var(--dsw-alias-label-secondary,#888) 14%,transparent);color:var(--dsw-alias-label-primary,inherit);}',
-        '.dsh-input-assistant-ctx:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#0f766e);outline-offset:1px;}',
-        '.dsh-input-assistant-ctx:disabled{opacity:.45;cursor:default;}',
-        '.dsh-input-assistant-row{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;}',
-        '.dsh-input-assistant-preview{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:pre;color:var(--dsw-alias-label-primary,inherit);max-width:42vw;}',
-        '.dsh-input-assistant-kbd{font:inherit;font-size:11px;padding:0 4px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.3));border-radius:4px;color:var(--dsw-alias-label-secondary,inherit);}',
-        '.dsh-input-assistant-sep{opacity:.55;}',
-        '.dsh-input-assistant-close{padding:0 4px;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;cursor:pointer;}',
-        '.dsh-input-assistant-close:hover{background:color-mix(in srgb,var(--dsw-alias-label-secondary,#888) 14%,transparent);}',
+        '.dsh-input-recall-dock{display:flex;align-items:center;gap:8px;min-width:0;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));}',
+        '.dsh-input-recall-dock:empty{display:none;}',
+        '.dsh-input-recall-ctx{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary,inherit);cursor:pointer;}',
+        '.dsh-input-recall-ctx:hover{background:color-mix(in srgb,var(--dsw-alias-label-secondary,#888) 14%,transparent);color:var(--dsw-alias-label-primary,inherit);}',
+        '.dsh-input-recall-ctx:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#0f766e);outline-offset:1px;}',
+        '.dsh-input-recall-ctx:disabled{opacity:.45;cursor:default;}',
+        '.dsh-input-recall-row{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;}',
+        '.dsh-input-recall-preview{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:pre;color:var(--dsw-alias-label-primary,inherit);max-width:42vw;}',
+        '.dsh-input-recall-kbd{font:inherit;font-size:11px;padding:0 4px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.3));border-radius:4px;color:var(--dsw-alias-label-secondary,inherit);}',
+        '.dsh-input-recall-sep{opacity:.55;}',
+        '.dsh-input-recall-close{padding:0 4px;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;cursor:pointer;}',
+        '.dsh-input-recall-close:hover{background:color-mix(in srgb,var(--dsw-alias-label-secondary,#888) 14%,transparent);}',
       ].join('\n');
 
       function installStyles() {
         if (typeof document === 'undefined') return;
-        if (document.querySelector('style[data-dsh-input-assistant]') !== null) return;
+        if (document.querySelector('style[data-dsh-input-recall]') !== null) return;
         const style = document.createElement('style');
-        style.dataset.dshInputAssistant = '';
+        style.dataset.dshInputRecall = '';
         style.textContent = CSS;
         document.head.appendChild(style);
       }
@@ -257,7 +257,7 @@
         const ready = actions !== undefined && actions !== null;
         return h('button', {
           type: 'button',
-          className: 'dsh-input-assistant-ctx',
+          className: 'dsh-input-recall-ctx',
           title: t.contextHint,
           'aria-label': t.context,
           disabled: !ready,
@@ -273,7 +273,7 @@
                 editorOf(card ?? null)?.focus({ preventScroll: true });
               }
             } catch (error) {
-              console.warn('[dsh-input-assistant] cannot open the reference picker:', error);
+              console.warn('[dsh-input-recall] cannot open the reference picker:', error);
             }
           },
         }, h(Paperclip));
@@ -336,7 +336,7 @@
             actions.setDraft(text);
           } catch (error) {
             mem.current.selfApplying = false;
-            console.warn('[dsh-input-assistant] cannot restore a draft:', error);
+            console.warn('[dsh-input-recall] cannot restore a draft:', error);
             return;
           }
           mem.current.draft = text;
@@ -370,7 +370,7 @@
             setDismissed('');
             return true;
           } catch (error) {
-            console.warn('[dsh-input-assistant] completion failed:', error);
+            console.warn('[dsh-input-recall] completion failed:', error);
             return false;
           }
         }
@@ -499,7 +499,7 @@
         const suggesting = pool.length > 0 && dismissed !== draft;
         const tips = tipsOff === false && entries.length > 0 && draft.trim() === '';
         if (suggesting === false && tips === false) {
-          return h('div', { ref: rootRef, className: 'dsh-input-assistant-dock', 'data-dsh-input-assistant': '' });
+          return h('div', { ref: rootRef, className: 'dsh-input-recall-dock', 'data-dsh-input-recall': '' });
         }
 
         const children = [];
@@ -510,30 +510,30 @@
           const oneLine = suffix.replace(/\r?\n/g, ' ⏎ ');
           const preview = oneLine.length > 90 ? oneLine.slice(0, 90) + '…' : oneLine;
           children.push(
-            h('div', { className: 'dsh-input-assistant-row', key: 'suggest' },
-              h('span', { className: 'dsh-input-assistant-preview', title: suffix }, '→ ' + preview),
-              h('span', { className: 'dsh-input-assistant-sep' }, t.tick),
-              h('kbd', { className: 'dsh-input-assistant-kbd' }, t.keysTab),
+            h('div', { className: 'dsh-input-recall-row', key: 'suggest' },
+              h('span', { className: 'dsh-input-recall-preview', title: suffix }, '→ ' + preview),
+              h('span', { className: 'dsh-input-recall-sep' }, t.tick),
+              h('kbd', { className: 'dsh-input-recall-kbd' }, t.keysTab),
               h('span', null, t.complete),
-              h('span', { className: 'dsh-input-assistant-sep' }, t.tick),
-              h('kbd', { className: 'dsh-input-assistant-kbd' }, t.keysAlt),
+              h('span', { className: 'dsh-input-recall-sep' }, t.tick),
+              h('kbd', { className: 'dsh-input-recall-kbd' }, t.keysAlt),
               h('span', null, t.cycle + ' ' + String((pick % pool.length) + 1) + '/' + String(pool.length)),
-              h('span', { className: 'dsh-input-assistant-sep' }, t.tick),
-              h('kbd', { className: 'dsh-input-assistant-kbd' }, t.keysEsc),
+              h('span', { className: 'dsh-input-recall-sep' }, t.tick),
+              h('kbd', { className: 'dsh-input-recall-kbd' }, t.keysEsc),
               h('span', null, t.dismiss),
             ),
           );
         } else if (tips) {
           children.push(
-            h('div', { className: 'dsh-input-assistant-row', key: 'tips' },
+            h('div', { className: 'dsh-input-recall-row', key: 'tips' },
               h('span', null, t.tipHistory),
-              h('span', { className: 'dsh-input-assistant-sep' }, t.tick),
+              h('span', { className: 'dsh-input-recall-sep' }, t.tick),
               h('span', null, t.tipContext),
-              h('span', { className: 'dsh-input-assistant-sep' }, t.tick),
+              h('span', { className: 'dsh-input-recall-sep' }, t.tick),
               h('span', null, t.tipCommand),
               h('button', {
                 type: 'button',
-                className: 'dsh-input-assistant-close',
+                className: 'dsh-input-recall-close',
                 title: t.tipClose,
                 'aria-label': t.tipClose,
                 onClick: () => {
@@ -545,7 +545,7 @@
           );
         }
 
-        return h('div', { ref: rootRef, className: 'dsh-input-assistant-dock', 'data-dsh-input-assistant': '' }, children);
+        return h('div', { ref: rootRef, className: 'dsh-input-recall-dock', 'data-dsh-input-recall': '' }, children);
       }
 
       return {
@@ -562,11 +562,11 @@
 
           try {
             track(ctx.slots.inject(SLOT_LEFT, () => ctx.slots.register(
-              { name: SLOT_LEFT, id: 'dsh-input-assistant:context', order: 20 },
+              { name: SLOT_LEFT, id: 'dsh-input-recall:context', order: 20 },
               (props) => h(ContextButton, Object.assign({}, props, { t })),
             )));
           } catch (error) {
-            console.error('[dsh-input-assistant] tool-row control failed to register:', error);
+            console.error('[dsh-input-recall] tool-row control failed to register:', error);
           }
 
           try {
@@ -574,11 +574,11 @@
             // through the client Slot inspector), so no registration-level
             // inject is needed; `t` rides in through the render closure.
             track(ctx.slots.inject(SLOT_DOCK, () => ctx.slots.register(
-              { name: SLOT_DOCK, id: 'dsh-input-assistant:assist', order: 10 },
+              { name: SLOT_DOCK, id: 'dsh-input-recall:assist', order: 10 },
               (props) => h(ComposerAssist, Object.assign({}, props, { t })),
             )));
           } catch (error) {
-            console.error('[dsh-input-assistant] composer assist failed to register:', error);
+            console.error('[dsh-input-recall] composer assist failed to register:', error);
           }
 
           const dispose = () => {
@@ -588,7 +588,7 @@
               try {
                 off();
               } catch (error) {
-                console.warn('[dsh-input-assistant] dispose step failed:', error);
+                console.warn('[dsh-input-recall] dispose step failed:', error);
               }
             }
           };

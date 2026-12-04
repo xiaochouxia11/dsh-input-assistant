@@ -1,9 +1,9 @@
 {
-  "name": "dsh-input-assistant",
-  "version": "0.1.0",
+  "name": "dsh-input-recall",
+  "version": "0.1.1",
   "type": "module",
-  "description": "输入助手 — Native references, conversation input history, and local completion for DeepSeek Harness.",
-  "keywords": ["dsh-plugin", "deepseek-harness", "composer", "input-assistant", "输入助手"],
+  "description": "输入助手 · 本地历史 — Native references, conversation input history, and local completion for DeepSeek Harness.",
+  "keywords": ["dsh-plugin", "deepseek-harness", "composer", "input-recall", "输入助手", "本地历史"],
   "repository": { "type": "git", "url": "git+https://github.com/xiaochouxia11/dsh-input-assistant.git" },
   "bugs": { "url": "https://github.com/xiaochouxia11/dsh-input-assistant/issues" },
   "license": "MIT",
@@ -21,7 +21,9 @@
     "icon.svg",
     "README.md",
     "README.en.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "assets/composer-toolbar.png",
+    "assets/local-completion.png"
   ],
   "dsh": {
     "bundle": {

@@ -76,7 +76,7 @@ function renderDock(row, { draft = '', phase = 'plain', entries = [] } = {}) {
 
 test('the paperclip control renders with its label and hint', () => {
   const rows = mountHost();
-  const left = rows.find((row) => row.id === 'dsh-input-assistant:context');
+  const left = rows.find((row) => row.id === 'dsh-input-recall:context');
   const markup = renderToStaticMarkup(left.render({ inputActions: { insertText() {} } }));
   assert.match(markup, /添加上上下文|添加上下文/);
   assert.match(markup, /<svg/);
@@ -85,7 +85,7 @@ test('the paperclip control renders with its label and hint', () => {
 
 test('the dock shows the completion hint with the suffix, the keys and the counter', () => {
   const rows = mountHost();
-  const dock = rows.find((row) => row.id === 'dsh-input-assistant:assist');
+  const dock = rows.find((row) => row.id === 'dsh-input-recall:assist');
   const markup = renderDock(dock, { draft: '写一个', entries: ['写一个测试并运行'] });
   assert.match(markup, /→ 测试并运行/, 'the exact suffix must be previewed');
   assert.match(markup, /<kbd[^>]*>Tab<\/kbd>/, 'Tab must be shown as a key');
@@ -96,7 +96,7 @@ test('the dock shows the completion hint with the suffix, the keys and the count
 
 test('an empty composer with history shows the shortcut tip instead', () => {
   const rows = mountHost();
-  const dock = rows.find((row) => row.id === 'dsh-input-assistant:assist');
+  const dock = rows.find((row) => row.id === 'dsh-input-recall:assist');
   const markup = renderDock(dock, { draft: '', entries: ['早先发过的一句'] });
   assert.match(markup, /↑ 调出历史输入/);
   assert.match(markup, /@ 引用文件 \/ 会话/);
@@ -106,14 +106,14 @@ test('an empty composer with history shows the shortcut tip instead', () => {
 
 test('a fresh conversation renders an inert dock that takes no space', () => {
   const rows = mountHost();
-  const dock = rows.find((row) => row.id === 'dsh-input-assistant:assist');
+  const dock = rows.find((row) => row.id === 'dsh-input-recall:assist');
   const markup = renderDock(dock, { draft: '', entries: [] });
-  assert.equal(markup, '<div class="dsh-input-assistant-dock" data-dsh-input-assistant=""></div>');
+  assert.equal(markup, '<div class="dsh-input-recall-dock" data-dsh-input-recall=""></div>');
 });
 
 test('the dock never renders the literal string undefined', () => {
   const rows = mountHost();
-  const dock = rows.find((row) => row.id === 'dsh-input-assistant:assist');
+  const dock = rows.find((row) => row.id === 'dsh-input-recall:assist');
   for (const options of [{ draft: '写一个', entries: ['写一个测试并运行'] }, { draft: '', entries: ['x'] }]) {
     assert.doesNotMatch(renderDock(dock, options), /undefined/);
   }

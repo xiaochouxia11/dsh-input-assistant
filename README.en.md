@@ -1,4 +1,4 @@
-# Input Assistant for DeepSeek Harness
+# Input Assistant · Local History
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 
@@ -6,9 +6,25 @@ Open the native file or conversation picker from the composer toolbar, recall ea
 
 > Verified in isolated DSH 0.2.2-rc.5 Web: installation from both the GitHub tag and the release asset, plus the toolbar, native menus, history, and completion. Desktop is not separately verified; community marketplace listing is pending.
 
+## Preview
+
+The paperclip is beside the workspace permission control; the native `+` remains available.
+
+![DSH composer toolbar with the paperclip beside the permission control](assets/composer-toolbar.png)
+
+When a draft matches an earlier input, the remainder appears beneath the composer. This screenshot uses synthetic test data.
+
+![Local completion with Tab, Alt-arrow and Escape shortcuts](assets/local-completion.png)
+
 ## Install and remove
 
-Add `github:xiaochouxia11/dsh-input-assistant#v0.1.0` in the DeepSeek Harness plugin manager. Alternatively, add the `.tgz` file or download URL from the [v0.1.0 release](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.1.0), not the automatically generated source ZIP. If prompted, fully quit and reopen the desktop app. Disable or remove the plugin from the manager; no conversation data needs to be removed.
+Add `github:xiaochouxia11/dsh-input-assistant#v0.1.1` in the DeepSeek Harness plugin manager. Alternatively, add `dsh-input-recall-0.1.1.tgz` or its download URL from the [v0.1.1 release](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.1.1), not the automatically generated source ZIP. If prompted, fully quit and reopen the desktop app. Disable or remove the plugin from the manager; no conversation data needs to be removed.
+
+## Migrate from this project's v0.1.0
+
+The new release is displayed as “Input Assistant · Local History” and has package ID `dsh-input-recall`. The old entry cannot update across that package rename. Verify that your old entry came from `xiaochouxia11/dsh-input-assistant`, remove only that entry, and then install the new release. Follow any restart prompt; do not enable both versions together.
+
+DSH continues to own your conversation history. There is nothing to export or migrate. The old tag and release asset remain available.
 
 ## Usage
 
@@ -20,6 +36,19 @@ History and completion use confirmed text-only messages from the current convers
 
 Independent community project, not affiliated with DeepSeek, OpenAI or Doubao. No third-party composer plugin is needed.
 
-## Development
+## Verify your installation
 
-Node.js 22 or later: `npm ci`, then `npm test`. Automated tests do not replace a real desktop install and interaction check.
+1. Open a conversation and look for the paperclip below the input field. The native `+` button should still be present. Open the reference picker and close it with `Esc`.
+2. In a conversation with an earlier text-only message of your own, clear the composer and remove draft attachments. Press `↑` to recall your input, then `↓` past the newest item to return to an empty composer.
+3. Type the beginning of a previous message. When a suggestion appears, press `Tab` to insert the remainder. This does not send the message.
+
+## Troubleshooting
+
+- **No paperclip:** Verify that the plugin is enabled in the current DSH profile. Restart when prompted; on Desktop, make sure the app has fully exited before reopening it.
+- **No recall:** A non-empty draft, even whitespace, will not be replaced on the first `↑`. Only confirmed text-only messages loaded in the current conversation are eligible.
+- **Another plugin uses the same name:** Check the repository owner (`xiaochouxia11`). Release `v0.1.0` shares its internal package name with another marketplace plugin; avoid installing both in one profile. The legacy release remains available for existing users.
+- **Not in the marketplace:** This project is not listed yet. Use a GitHub installation method above.
+
+## Development and verification
+
+With Node.js 22 or later, run `npm ci`, then `npm test`. Release `v0.1.0` passed 26 automated tests covering history, keyboard safety, slot registration, and static rendering. Installation, removal, and input interactions were also tested on an isolated DSH Web profile; Desktop and other host versions were not separately verified.

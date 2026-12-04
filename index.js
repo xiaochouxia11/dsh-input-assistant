@@ -1,5 +1,5 @@
 /**
- * dsh-input-assistant — host half.
+ * dsh-input-recall — host half.
  *
  * Everything this plugin shows lives in the client module: the tool-row
  * context control, the per-conversation input history and the local
@@ -11,7 +11,7 @@
  * browser, and no draft text is ever sent anywhere for a completion.
  */
 
-export const name = 'dsh-input-assistant';
+export const name = 'dsh-input-recall';
 
 /** Nothing to install on the host. */
 export function apply() {}
