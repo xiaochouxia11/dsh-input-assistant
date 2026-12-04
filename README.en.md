@@ -4,11 +4,11 @@
 
 Open the native file or conversation picker from the composer toolbar, recall earlier inputs, and complete repeated text locally. The native `+` and slash menus stay intact. No extra model requests or API key.
 
-> Pre-release: installation, removal, the toolbar control, and native menus were verified from the packed artifact in an isolated DSH 0.2.2-rc.5 Web profile. Desktop and marketplace installs are not yet verified.
+> Verified in isolated DSH 0.2.2-rc.5 Web: installation from both the GitHub tag and the release asset, plus the toolbar, native menus, history, and completion. Desktop is not separately verified; community marketplace listing is pending.
 
 ## Install and remove
 
-Once published, add `github:xiaochouxia11/dsh-input-assistant#v0.1.0` in the DeepSeek Harness plugin manager. Alternatively, use the `.tgz` file from GitHub Releases through the same manager, not the automatically generated source ZIP. If prompted, fully quit and reopen the desktop app. Disable or remove the plugin from the manager; no conversation data needs to be removed.
+Add `github:xiaochouxia11/dsh-input-assistant#v0.1.0` in the DeepSeek Harness plugin manager. Alternatively, add the `.tgz` file or download URL from the [v0.1.0 release](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.1.0), not the automatically generated source ZIP. If prompted, fully quit and reopen the desktop app. Disable or remove the plugin from the manager; no conversation data needs to be removed.
 
 ## Usage
 

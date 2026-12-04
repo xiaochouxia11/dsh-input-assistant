@@ -4,11 +4,11 @@
 
 给 DeepSeek Harness 的会话输入框加一个轻量入口：用原生选择器引用文件或会话，用历史输入找回常用写法。不替换宿主的 `+` 或 `/` 菜单，不需要模型或 API Key。
 
-> 预发布说明：已用打包产物在 DSH 0.2.2-rc.5 的独立 Web 配置验证安装、卸载、工具行入口和原生菜单。桌面版与插件市场安装尚未验收。
+> 验证范围：已在独立 DSH 0.2.2-rc.5 Web 配置验证 GitHub 标签和发行安装包两种安装方式，并实测工具行、原生菜单、历史召回与补全。桌面版未单独验收；社区市场尚未收录。
 
 ## 安装与卸载
 
-发布后，在 DeepSeek Harness 的插件管理中添加 GitHub 来源 `github:xiaochouxia11/dsh-input-assistant#v0.1.0`。也可以从 GitHub Releases 下载 `.tgz` 安装包，再在插件管理中添加该文件（或其下载链接）。这两个链接将在发布完成后可用；不要把 GitHub 自动生成的源码 ZIP 当作 `.tgz` 安装包。
+在 DeepSeek Harness 的插件管理中添加 `github:xiaochouxia11/dsh-input-assistant#v0.1.0`。也可以从 [v0.1.0 发布页](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.1.0) 下载 `.tgz` 安装包，将文件或下载链接添加到插件管理；不要使用 GitHub 自动生成的源码 ZIP。
 
 看到插件管理页的「输入助手」后，回到会话，在输入框下方工具行找回形针。如果插件管理提示需要重启，桌面版请完全退出后重开。停用或卸载时，在同一个插件管理页操作；无需清理会话或重新安装 DSH。
 
