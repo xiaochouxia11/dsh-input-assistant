@@ -1,5 +1,16 @@
 # 更新记录 / Changelog
 
+## [0.2.0](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.0) — 2026-12-06
+
+- 输入工具行新增独立的「＋ 添加」入口；宿主提供命令注册接口时，也会注册「添加上下文」。两个入口仅作用于当前会话，不替换宿主原生 `+` 与 `/` 菜单。
+- 回形针和添加菜单里的「引用文件或会话」复用宿主引用选择器，不预写 `@`。鼠标打开添加菜单时记录光标和草稿修订号；修订号变化后不会使用旧位置。
+- 添加菜单的「模型」与「推理」连接 DSH 真实模型目录与当前会话状态，沿用宿主实际返回的分组、路线推理等级和错误；不伪造模型、推理等级或上下文百分比。
+- 添加菜单的「状态」展示当前会话、工作区、模型与权限；上下文缺失时显示 `—`。
+- 添加菜单的「插件」「定时任务」仅在宿主确实注册对应主面板时启用；「新会话」「派生会话」「归档会话」仅在宿主提供真实能力且为普通会话时启用，归档须先确认；运行中的会话需先停止工作再归档。上传、技能、MCP、目标、计划模式没有对应的真实入口，保持可见但禁用。
+- 验收范围：74 项自动测试全部通过；隔离 DSH Web 实例实测工具行、原生菜单、本地历史、补全、添加菜单、会话新建与归档，以及输入法组字期间的按键保护和真实插入位置。Windows 桌面拼音候选窗与 Windows 桌面版未单独验收。
+- 补充原生菜单和输入法组字期间的 `↑`、`↓`、`Tab`、`Esc` 回归测试。
+- The paperclip opens the native reference picker without typing `@`; dismissal preserves the draft and only a selection inserts a reference. Added keyboard regressions for native menus and IME composition.
+
 ## [0.1.1](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.1.1) — 2026-12-04
 
 - 显示名改为「输入助手 · 本地历史」，包名改为 `dsh-input-recall`，避开另一款社区插件的包名与加载标识。

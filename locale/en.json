@@ -4,7 +4,7 @@
     "description": "Select the paperclip in the composer toolbar to open the native file and conversation picker. Input history and Tab completion stay local, with no extra model requests. The native plus and slash menus stay intact. Disabling hides the controls without erasing stored history."
   },
   "context": "Add context",
-  "contextHint": "Reference a file or conversation (same as typing @)",
+  "contextHint": "Open the native file and conversation picker",
   "complete": "Complete",
   "history": "History",
   "keysTab": "Tab",

@@ -11,18 +11,16 @@
  * harness leaves open:
  *
  *   1. A context control in the tool row whose single job is "reference
- *      something" — it types `@` for you and lets the NATIVE picker do the
- *      listing, so files, folders, drag-and-drop and session mentions behave
- *      exactly as the host implements them.
+ *      something" — it opens the native picker without inserting a trigger
+ *      into the draft.
  *   2. Per-conversation input history under the composer: ↑ recalls what you
  *      already sent, ↓ walks forward and restores the draft you were writing,
  *      Tab completes the current line from that same local history, Alt+↑/↓
  *      cycles candidates, Esc ignores the suggestion.
  *
  * HARD BOUNDARIES
- * - Never touches the shipped `+` button, the `/` menu, drafts, chips or the
- *   input-trigger controller; it only *reads* the draft projection and calls
- *   the public `InputActions`.
+ * - Uses the host's session-scoped picker and public input actions without
+ *   replacing the shipped `+` button or `/` menu.
  * - No network or separate message storage: history is derived from the
  *   current chat's loaded, confirmed plain-text user messages.
  * - No Tab interception when there is nothing to complete, and no key is
@@ -81,6 +79,291 @@
   }
   // #endregion core
 
+  // #region host-adapter
+  /** Real 0.2.2 session model directory; no composer submission or private popup access. */
+  function createHostAdapter(services) {
+    const bindingFor = id => services?.sessions?.binding?.(id);
+    const available = id => typeof id === 'string' && bindingFor(id) !== undefined &&
+      services?.sessions?.subagentAddress?.(id) === undefined &&
+      typeof services?.modelDirectories?.directoryFor === 'function';
+    const rowId = (...parts) => JSON.stringify(parts);
+    const pickedId = option => typeof option === 'string' ? option : option?.id;
+    const routes = state => (Array.isArray(state?.groups) ? state.groups : []).flatMap(provider =>
+      typeof provider?.id === 'string' && Array.isArray(provider.models)
+        ? provider.models.filter(model => typeof model?.id === 'string').map(model => ({ provider, model })) : []);
+    const currentRoute = state => routes(state).find(({ provider, model }) =>
+      provider.id === state.current?.provider && model.id === state.current?.model);
+    const efforts = model => (Array.isArray(model?.reasoning?.efforts) ? model.reasoning.efforts : [])
+      .filter(effort => typeof effort?.id === 'string');
+    function checkAbort(signal) {
+      if (signal?.aborted) throw new Error('model operation aborted');
+    }
+    async function loaded(id, signal) {
+      checkAbort(signal);
+      if (!available(id)) throw new Error('model capability unavailable');
+      const binding = bindingFor(id);
+      const directory = services.modelDirectories.directoryFor(id);
+      await directory.load();
+      checkAbort(signal);
+      if (!available(id) || bindingFor(id) !== binding) throw new Error('session unavailable');
+      const state = directory.store.getSnapshot();
+      if (state?.status !== 'ready' && state?.status !== 'selecting') throw new Error(state?.error || 'model directory unavailable');
+      return { directory, state };
+    }
+    async function commit(directory, selection) {
+      const result = await directory.select(selection);
+      if (!result?.ok) throw new Error(result?.error ? result.error.code + ': ' + result.error.message : 'model selection unavailable');
+      return result;
+    }
+    return {
+      available,
+      async modelOptions(id, signal) {
+        const { state } = await loaded(id, signal);
+        return routes(state).map(({ provider, model }) => ({
+          id: rowId(provider.id, model.id), label: model.name || model.id,
+          group: { name: provider.id, label: provider.name || provider.id },
+          active: state.current?.provider === provider.id && state.current?.model === model.id,
+        }));
+      },
+      async reasoningOptions(id, signal) {
+        const { state } = await loaded(id, signal);
+        const route = currentRoute(state);
+        if (!route) return [];
+        const effortId = state.current?.reasoningEffort ?? route.model.reasoning?.defaultEffort;
+        return efforts(route.model).map(effort => ({
+          id: rowId(route.provider.id, route.model.id, effort.id),
+          label: effort.name || effort.id, ...(effort.description ? { detail: effort.description } : {}),
+          active: effortId === effort.id,
+        }));
+      },
+      async selectModel(id, option, signal) {
+        const { directory, state } = await loaded(id, signal);
+        const route = routes(state).find(({ provider, model }) => rowId(provider.id, model.id) === pickedId(option));
+        if (!route) throw new Error('selected model unavailable');
+        const same = state.current?.provider === route.provider.id && state.current?.model === route.model.id;
+        const effort = same ? state.current.reasoningEffort ?? route.model.reasoning?.defaultEffort : route.model.reasoning?.defaultEffort;
+        if (effort !== undefined && !efforts(route.model).some(level => level.id === effort)) throw new Error('selected effort unavailable');
+        return commit(directory, { provider: route.provider.id, model: route.model.id,
+          ...(effort === undefined ? {} : { reasoningEffort: effort }) });
+      },
+      async selectReasoning(id, option, signal) {
+        const { directory, state } = await loaded(id, signal);
+        const route = currentRoute(state);
+        const effort = route && efforts(route.model).find(level =>
+          rowId(route.provider.id, route.model.id, level.id) === pickedId(option));
+        if (!effort) throw new Error('selected effort unavailable');
+        return commit(directory, { provider: route.provider.id, model: route.model.id, reasoningEffort: effort.id });
+      },
+      async readStatus(id, signal) {
+        checkAbort(signal);
+        const binding = bindingFor(id);
+        const row = services?.sessions?.list?.getSnapshot?.()?.byId?.[id];
+        const workspace = services?.workspaces?.list?.getSnapshot?.()?.items?.find(item => item.sessionIds?.includes(id));
+        const permissions = binding?.session?.projections?.faceOf('permissions').getSnapshot();
+        const projected = binding?.session?.projections?.faceOf('modelSelection').getSnapshot();
+        const result = { sessionId: id, cwd: row?.cwd, workspace: workspace?.path ?? row?.cwd,
+          workspaceTitle: workspace?.title, workspaceId: workspace?.workspaceId, permission: permissions?.currentValue,
+          current: projected?.next ?? undefined, lastUsed: projected?.lastUsed ?? undefined };
+        if (available(id)) {
+          const { state } = await loaded(id, signal);
+          const route = currentRoute(state);
+          const effort = state.current?.reasoningEffort ?? route?.model?.reasoning?.defaultEffort;
+          result.current = state.current;
+          result.modelLabel = route?.model.name;
+          result.reasoningEffort = efforts(route?.model).find(level => level.id === effort)?.name ?? effort;
+        }
+        return result;
+      },
+    };
+  }
+  // #endregion host-adapter
+
+  // #region navigation-adapter
+  /** Navigation only: never initialize, submit, clear or migrate a draft. Archive confirmation belongs to the caller. */
+  function createNavigationAdapter(services) {
+    const bindingFor = id => services?.sessions?.binding?.(id);
+    const bound = id => typeof id === 'string' && id !== '' && bindingFor(id) != null &&
+      services?.sessions?.subagentAddress?.(id) == null;
+    function workspaceFor(id) {
+      const items = services?.workspaces?.list?.getSnapshot?.()?.items;
+      return (Array.isArray(items) ? items : []).find(item =>
+        typeof item?.workspaceId === 'string' && item.workspaceId !== '' &&
+        Array.isArray(item.sessionIds) && item.sessionIds.includes(id))?.workspaceId;
+    }
+    function capabilities(id) {
+      const normal = bound(id);
+      const ui = services?.uiWorkspace;
+      return {
+        newSession: normal && workspaceFor(id) !== undefined && typeof ui?.startSession === 'function',
+        forkSession: normal && typeof ui?.forkSession === 'function',
+        archiveSession: normal && typeof ui?.archiveSession === 'function',
+      };
+    }
+    return {
+      capabilities,
+      async run(action, id) {
+        if (!['newSession', 'forkSession', 'archiveSession'].includes(action) || !capabilities(id)[action]) {
+          throw new Error('navigation capability unavailable');
+        }
+        const binding = bindingFor(id);
+        const ui = services.uiWorkspace;
+        let result;
+        if (action === 'newSession') {
+          // Omitting options preserves the reusable blank's existing draft.
+          ui.startSession(workspaceFor(id));
+        } else if (action === 'forkSession') {
+          result = await ui.forkSession(id, undefined, { allowMigration: false });
+        } else {
+          // A running-session refusal is propagated; never retry with stopActivity.
+          await ui.archiveSession(id);
+        }
+        // A successful archive intentionally releases the current main binding; do not
+        // turn that expected lifecycle transition into a failure or retry.
+        if (action !== 'archiveSession' && (!bound(id) || bindingFor(id) !== binding)) throw new Error('session unavailable');
+        return result;
+      },
+    };
+  }
+  // #endregion navigation-adapter
+
+  // #region panel-adapter
+  function createPanelAdapter({ slots, layout, pluginNavigation } = {}) {
+    const ids = ['plugins', 'schedules'];
+    function capabilities() {
+      let entries = [];
+      try { entries = slots?.entries?.('main'); } catch { /* slot service unavailable */ }
+      const has = id => Array.isArray(entries) && entries.some(entry => entry?.options?.key === id);
+      const canSelect = typeof layout?.selectPanel === 'function';
+      return {
+        plugins: has('plugins') && (canSelect || typeof pluginNavigation?.openList === 'function'),
+        schedules: has('schedules') && canSelect,
+      };
+    }
+    return {
+      capabilities,
+      run(id) {
+        if (!ids.includes(id) || !capabilities()[id]) throw new Error('Host panel unavailable');
+        if (id === 'plugins' && typeof pluginNavigation?.openList === 'function') return pluginNavigation.openList();
+        return layout.selectPanel(id);
+      },
+    };
+  }
+  // #endregion panel-adapter
+
+  // #region composer-commands
+  function copyText(copy, key, fallback) {
+    return typeof copy?.[key] === 'string' && copy[key] !== '' ? copy[key] : fallback;
+  }
+
+  function addGroups(copy, capabilities) {
+    const panels = capabilities?.panels ?? {};
+    const unavailable = copyText(copy, 'unavailable', 'Host capability unavailable');
+    const panel = (id, panelId) => ({ id, label: copyText(copy, id, id), kind: 'panel', panel: panelId,
+      available: panels[panelId] === true, reason: unavailable });
+    return [
+      { id: 'context', label: copyText(copy, 'groupContext', 'Context'), items: [
+        { id: 'reference', label: copyText(copy, 'reference', 'Reference file or session'), kind: 'reference', available: capabilities?.hasSessions === true, reason: unavailable },
+        { id: 'upload', label: copyText(copy, 'upload', 'Upload attachment'), kind: 'native-upload', available: capabilities?.hasUpload === true, reason: copyText(copy, 'uploadHint', 'Use the native attachment control') },
+      ] },
+      { id: 'capability', label: copyText(copy, 'groupCapability', 'Capabilities'), items: [
+        panel('skills', 'skills'), panel('plugins', 'plugins'), panel('mcp', 'mcp'), panel('goals', 'goals'), panel('plans', 'plans'), panel('schedules', 'schedules'),
+      ] },
+      { id: 'status', label: copyText(copy, 'groupStatus', 'Status'), items: [
+        { id: 'model', label: copyText(copy, 'model', 'Model'), kind: 'model', available: capabilities?.hasModel === true || capabilities?.hasModelPicker === true, reason: unavailable },
+        { id: 'reasoning', label: copyText(copy, 'reasoning', 'Reasoning'), kind: 'reasoning', available: capabilities?.hasReasoning === true || capabilities?.hasReasoningPicker === true, reason: unavailable },
+        { id: 'status', label: copyText(copy, 'status', 'Status'), kind: 'status', available: capabilities?.hasStatus === true, reason: unavailable },
+      ] },
+      { id: 'session', label: copyText(copy, 'groupSession', 'Session'), items: ['newSession', 'forkSession', 'archiveSession'].map((id) => ({
+        id, label: copyText(copy, id, id), kind: id, available: capabilities?.sessionActions?.[id] === true, reason: unavailable,
+      })) },
+    ];
+  }
+
+  function filterAddItems(groups, query) {
+    const needle = typeof query === 'string' ? query.trim().toLowerCase() : '';
+    const items = (Array.isArray(groups) ? groups : []).flatMap(group => (Array.isArray(group?.items) ? group.items : []).map(item => ({ ...item, group: group.id, groupLabel: group.label })));
+    return needle === '' ? items : items.filter(item => [item.id, item.label, item.group, item.groupLabel].some(value => typeof value === 'string' && value.toLowerCase().includes(needle)));
+  }
+
+  function catalogModels(catalog) {
+    return (Array.isArray(catalog?.providers) ? catalog.providers : []).flatMap(provider =>
+      typeof provider?.id === 'string' && Array.isArray(provider.models) ? provider.models.filter(model => typeof model?.id === 'string').map(model => ({ provider, model })) : []);
+  }
+
+  function modelOptions(catalog, current) {
+    return catalogModels(catalog).map(({ provider, model }) => ({
+      id: provider.id + '/' + model.id,
+      label: [provider.label, model.label].filter(value => typeof value === 'string' && value !== '').join(' · ') || model.id,
+      detail: provider.id + '/' + model.id,
+      active: current?.provider === provider.id && current?.model === model.id,
+    }));
+  }
+
+  function reasoningOptions(catalog, current) {
+    const match = catalogModels(catalog).find(({ provider, model }) => provider.id === current?.provider && model.id === current?.model);
+    return (Array.isArray(match?.model?.reasoningEfforts) ? match.model.reasoningEfforts : []).filter(value => typeof value === 'string').map(value => ({
+      id: value, label: value, detail: match.model.id, active: current?.reasoningEffort === value,
+    }));
+  }
+
+  function statusLines(copy, state) {
+    const blank = copyText(copy, 'noValue', '—');
+    const value = key => typeof state?.[key] === 'string' && state[key] !== '' ? state[key] : blank;
+    return [
+      { key: copyText(copy, 'session', 'Session'), value: value('sessionId') },
+      { key: copyText(copy, 'workspace', 'Workspace'), value: value('workspace') },
+      { key: copyText(copy, 'model', 'Model'), value: value('modelLabel') },
+      { key: copyText(copy, 'reasoning', 'Reasoning'), value: value('reasoningEffort') },
+      { key: copyText(copy, 'context', 'Context'), value: Number.isFinite(state?.contextPercent) ? Math.round(state.contextPercent) + '%' : blank },
+    ];
+  }
+
+  function commandContributions(options) {
+    const copy = options?.copy ?? {};
+    if (options?.adapter) {
+      const available = session => options.adapter.available(session.sessionId);
+      const popup = (name, key, getOptions, select) => ({ name,
+        label: () => copyText(copy, key, key), description: () => copyText(copy, key, key), available,
+        ui: { kind: 'popupSelect', options: (session, signal) => getOptions(session.sessionId, signal),
+          onSelect: async (option, session) => { await select(session.sessionId, option); } } });
+      return [
+        ...options.openAddMenu ? [{ name:'composer-add-context', label:()=>copyText(copy,'add','Add'), description:()=>copyText(copy,'add','Add'),
+          available: options.hasComposer, ui:{kind:'action',run:options.openAddMenu} }] : [],
+        popup('composer-model','model',options.adapter.modelOptions,options.adapter.selectModel),
+        popup('composer-reasoning','reasoning',options.adapter.reasoningOptions,options.adapter.selectReasoning),
+        ...options.openStatus ? [{name:'composer-status',label:()=>copyText(copy,'status','Status'),description:()=>copyText(copy,'status','Status'),
+          available:options.hasComposer,ui:{kind:'action',run:options.openStatus}}] : [],
+      ];
+    }
+    const action = (name, key, run) => ({ name, label: () => copyText(copy, key, key), description: () => copyText(copy, key, key), available: () => typeof run === 'function', ui: { kind: 'action', run } });
+    const popup = (name, key, list) => ({ name, label: () => copyText(copy, key, key), description: () => copyText(copy, key, key), available: () => typeof options?.openModelPicker === 'function',
+      ui: { kind: 'popupSelect', options: async () => list(), onSelect: async (option, session) => options.openModelPicker?.(session, key, option) } });
+    const rows = [
+      action('composer-add-context', 'add', options?.openAddMenu),
+      popup('composer-model', 'model', () => modelOptions(options?.catalog, options?.current)),
+      popup('composer-reasoning', 'reasoning', () => reasoningOptions(options?.catalog, options?.current)),
+      action('composer-status', 'status', options?.openStatus ?? options?.openAddMenu),
+    ];
+    for (const [key, panel] of [['skills', 'skills'], ['plugins', 'plugins'], ['goals', 'goals'], ['schedules', 'schedules']]) {
+      if (options?.panels?.[panel] === true) rows.push(action('composer-' + key, key, session => options.openPanel?.(panel, session)));
+    }
+    return rows;
+  }
+
+  function menuKey(state, event) {
+    if (event?.isComposing || event?.keyCode === 229 || event?.nativeMenu || event?.ctrlKey || event?.metaKey || event?.altKey) return 'ignored';
+    if (event?.key === 'Escape') { state?.close?.(); return 'closed'; }
+    if (event?.key === 'ArrowUp' || event?.key === 'ArrowDown') return 'moved';
+    if (event?.key === 'Enter') {
+      const item = state?.items?.[state.index ?? 0];
+      if (item?.available !== true || typeof state?.run !== 'function') return 'ignored';
+      state.run(item);
+      return 'ran';
+    }
+    return 'ignored';
+  }
+  // #endregion composer-commands
+
   if (typeof window === 'undefined' || window.__ModuleLoader__ === undefined) return;
 
   window.__ModuleLoader__.load({
@@ -95,7 +378,7 @@
 
       const ZH = {
         context: '添加上下文',
-        contextHint: '引用文件或会话（等同输入 @）',
+        contextHint: '打开原生文件和会话引用',
         complete: '补全',
         keysTab: 'Tab',
         keysAlt: 'Alt+↑/↓',
@@ -110,7 +393,7 @@
       };
       const EN = {
         context: 'Add context',
-        contextHint: 'Reference a file or conversation (same as typing @)',
+        contextHint: 'Open the native file and conversation picker',
         complete: 'Complete',
         keysTab: 'Tab',
         keysAlt: 'Alt+↑/↓',
@@ -208,13 +491,14 @@
         } catch (error) {
           return false;
         }
-        return after.toString().trim() === '';
+        return after.toString() === '';
       }
 
       /** Is the caret on the editor's first rendered line? */
       function caretOnFirstLine(editor) {
         const selection = window.getSelection();
-        if (editor === null || selection === null || selection.rangeCount === 0) return true;
+        if (editor === null || selection === null || selection.rangeCount === 0 || !selection.isCollapsed) return false;
+        if (!editor.contains(selection.getRangeAt(0).startContainer)) return false;
         const range = selection.getRangeAt(0).cloneRange();
         range.collapse(true);
         const rect = range.getBoundingClientRect();
@@ -222,7 +506,7 @@
         const root = editor.getBoundingClientRect();
         const lineHeight = Number.parseFloat(window.getComputedStyle(editor).lineHeight);
         const step = Number.isFinite(lineHeight) && lineHeight > 0 ? lineHeight : 20;
-        return rect.top - root.top < step * 1.6;
+        return rect.top - root.top < step * 0.75;
       }
 
       /** Put the caret after the last character (Lexical reconciles the DOM selection). */
@@ -250,16 +534,152 @@
         );
       }
 
+      function AddMenuButton(props) {
+        const { menu, t, sessionId } = props;
+        const { draft = '', phase } = props.useInput?.(state => state) ?? {};
+        const canReference = referenceReady(props, phase);
+        const [open, setOpen] = React.useState(false);
+        const [query, setQuery] = React.useState('');
+        const [rows, setRows] = React.useState(null);
+        const [error, setError] = React.useState('');
+        const [busy, setBusy] = React.useState(false);
+        const [statusData, setStatusData] = React.useState(null);
+        const [index, setIndex] = React.useState(0);
+        const operation = React.useRef(0);
+        const root = React.useRef(null);
+        const insertion = React.useRef(null);
+        const rememberInsertion = () => {
+          insertion.current = null;
+          if (!canReference) return;
+          try {
+            const { end, draftRev } = props.inputActions.captureInsertion();
+            insertion.current = { end, draftRev };
+          } catch (error) {
+            insertion.current = false;
+            console.warn('[dsh-input-recall] cannot capture editor selection:', error);
+          }
+        };
+        const rememberRef = React.useRef(rememberInsertion);
+        rememberRef.current = rememberInsertion;
+        const loadStatusRef = React.useRef(null);
+        React.useEffect(() => {
+          setOpen(false);
+          const unsubscribe = menu?.subscribe(kind => { ++operation.current; rememberRef.current(); setQuery(''); setRows(null); setError(''); setBusy(false); setIndex(0); setStatus(kind === 'status'); setOpen(true); if(kind === 'status') void loadStatusRef.current?.(); });
+          return () => { ++operation.current; unsubscribe?.(); };
+        }, [sessionId]);
+        React.useEffect(() => {
+          if (!open) return;
+          const dismiss = event => { if (!root.current?.contains(event.target)) setOpen(false); };
+          document.addEventListener('pointerdown', dismiss);
+          return () => document.removeEventListener('pointerdown', dismiss);
+        }, [open]);
+        const zh = t === ZH;
+        const copy = zh ? {groupContext:'上下文',groupCapability:'能力',groupStatus:'状态',groupSession:'会话',reference:'引用文件或会话',upload:'上传附件',uploadHint:'请使用宿主附件入口',skills:'技能',plugins:'插件',goals:'目标',plans:'计划模式',schedules:'定时任务',model:'模型',reasoning:'推理',status:'状态',newSession:'新会话',forkSession:'派生会话',archiveSession:'归档会话',unavailable:'请使用宿主对应入口'} : {};
+        const modelAvailable = props.adapter?.available(sessionId) === true && phase === 'plain';
+        const sessionActions = props.adapters?.navigation?.capabilities(sessionId) ?? {};
+        const panels = props.adapters?.panel?.capabilities() ?? {};
+        const groups = addGroups(copy, {hasStatus: Boolean(sessionId), hasSessions: canReference, hasModel: modelAvailable, hasReasoning: modelAvailable, panels, sessionActions});
+        // Keep true capabilities explicit; addGroups never guesses host panel IDs.
+        for (const group of groups) for (const item of group.items) {
+          if (item.id === 'reference') item.available = canReference;
+          if (item.id === 'model' || item.id === 'reasoning') item.available = modelAvailable;
+        }
+        async function request(work, settle) {
+          const token = ++operation.current; setError(''); setBusy(true);
+          try { const value = await work(); if(token === operation.current) settle(value); }
+          catch (err) { if(token === operation.current) setError(err?.message || String(err)); }
+          finally { if(token === operation.current) setBusy(false); }
+        }
+        async function loadStatus() {
+          await request(() => props.adapter.readStatus(sessionId), value => setStatusData(value));
+        }
+        loadStatusRef.current = loadStatus;
+        const pickItem = (item, anchor) => {
+          if (busy || item.available !== true) return;
+          if (item.id === 'reference') {
+            if(openReference(props, draft, anchor, insertion.current)) setOpen(false);
+            else setError(zh?'无法打开引用，请回到输入框重试':'Cannot open references; return to the composer and retry');
+            return;
+          }
+          if (item.id === 'status') { setStatus(true); void loadStatus(); return; }
+          if (item.id === 'model' || item.id === 'reasoning') {
+            const kind = item.id;
+            void request(() => kind === 'model' ? props.adapter.modelOptions(sessionId) : props.adapter.reasoningOptions(sessionId), options => {
+              setRows({kind,options}); setQuery(''); setIndex(0);
+            });
+            return;
+          }
+          if (item.option) { void request(() => rows.kind === 'model' ? props.adapter.selectModel(sessionId,item.option) : props.adapter.selectReasoning(sessionId,item.option), () => setOpen(false)); return; }
+          if (item.kind === 'panel') { void request(() => props.adapters?.panel?.run(item.panel), () => setOpen(false)); return; }
+          if (['newSession', 'forkSession', 'archiveSession'].includes(item.id)) {
+            if (item.id === 'archiveSession' && !window.confirm(zh ? '归档当前会话？' : 'Archive this session?')) return;
+            void request(() => props.adapters?.navigation?.run(item.id, sessionId), () => setOpen(false));
+          }
+        };
+        const visible = rows ? rows.options.filter(row => (row.label+' '+(row.group?.label||'')).toLowerCase().includes(query.trim().toLowerCase())).map(option=>({id:option.id,label:option.label,available:true,option})) : filterAddItems(groups,query);
+        const keyboard = event => {
+          if(event.nativeEvent?.isComposing || event.isComposing || event.keyCode===229 || event.ctrlKey || event.altKey || event.metaKey) return;
+          if(event.key==='Escape') { event.preventDefault();event.stopPropagation();++operation.current;setOpen(false);root.current?.querySelector('button')?.focus(); }
+          if(event.key==='ArrowDown' || event.key==='ArrowUp') { event.preventDefault();event.stopPropagation();setIndex((index+(event.key==='ArrowDown'?1:-1)+visible.length)%Math.max(1,visible.length)); }
+          if(event.key==='Enter') { event.preventDefault();event.stopPropagation();const item=visible[index] ?? visible[0];if(item)pickItem(item,root.current?.querySelector('button')); }
+        };
+        const label = zh ? '添加' : 'Add';
+        const search = zh ? '搜索添加项' : 'Search actions';
+        const [status, setStatus] = React.useState(false);
+        return h('span', {ref:root, style:{position:'relative'}},
+          h('button',{type:'button','aria-expanded':open,onMouseDown:event=>{if(event.button===0 && !open){event.preventDefault();rememberInsertion();}},onClick:event=>{if(!open && event.detail===0)rememberInsertion();++operation.current;setError('');setBusy(false);setRows(null);setIndex(0);setQuery('');setStatus(false);setOpen(!open);}},'＋ ',label),
+          open && h('div',{role:'dialog','aria-label':label,style:{position:'absolute',bottom:'100%',left:0,zIndex:20,width:'min(260px,70vw)',maxHeight:'45vh',overflow:'auto',padding:10,border:'1px solid var(--dsw-alias-border-l1)',background:'var(--dsw-alias-bg-l1,Canvas)',color:'var(--dsw-alias-label-primary,CanvasText)'},onKeyDown:keyboard},
+          h('input',{autoFocus:true,'aria-label':search,placeholder:search,value:query,onChange:e=>{setQuery(e.target.value);setIndex(0);}}),
+          busy && h('p',{role:'status'},zh?'正在读取…':'Loading…'),
+          error && h('p',{role:'alert'},error),
+          (rows || status) && h('button',{type:'button',onClick:()=>{++operation.current;setBusy(false);setRows(null);setStatus(false);setError('');setIndex(0);setQuery('');}},zh?'返回':'Back'),
+          status ? h('dl',null, [...statusLines(zh?{session:'会话',workspace:'工作区',model:'模型',reasoning:'推理',context:'上下文'}:{},statusData ?? {sessionId}),
+            {key:zh?'当前目录':'Current directory',value:statusData?.cwd ?? '—'},
+            {key:zh?'权限':'Permission',value:statusData?.permission ?? '—'}].map(row=>h('div',{key:row.key},h('dt',null,row.key),h('dd',null,row.value)))) :
+            h('div',{role:'listbox','aria-label':rows?(rows.kind==='model'?(zh?'模型':'Models'):(zh?'推理':'Reasoning')):label},
+              visible.length===0 && h('p',{role:'status'},zh?'没有可用选项':'No available options'),
+              visible.map((item,i)=>h('div',{key:item.id},h('button',{type:'button',role:'option','aria-selected':index===i,disabled:busy||!item.available,onClick:event=>pickItem(item,event.currentTarget)},item.option?.active?'✓ ':'',item.label),!item.available && h('small',null,' ',item.reason))))));
+      }
+
+      function referenceReady(props, phase) {
+        return phase === 'plain' && typeof props.sessionId === 'string' &&
+          typeof props.inputActions?.captureInsertion === 'function' &&
+          typeof props.sessions?.scope === 'function' && typeof props.inputTriggers?.sessionOf === 'function';
+      }
+
+      function openReference(props, draft, anchor, savedInsertion) {
+        if (savedInsertion === false) return false;
+        try {
+          const scope = props.sessions.scope(props.sessionId);
+          if (!scope) return false;
+          const current = props.inputActions.captureInsertion();
+          if (savedInsertion && savedInsertion.draftRev !== current.draftRev) return false;
+          const { end, draftRev } = savedInsertion ?? current;
+          const editor = editorOf(anchor.closest('[data-composer-card]'));
+          if (editor && document.activeElement !== editor) editor.focus({ preventScroll: true });
+          props.inputTriggers.sessionOf(scope).toggleSource('reference', {
+            trigger: '@', query: '', quoted: false,
+            position: draft.slice(0, end).trim() === '' ? 'leading' : 'inline',
+            span: { start: end, end, draftRev },
+          });
+          return true;
+        } catch (error) {
+          console.warn('[dsh-input-recall] cannot open the reference picker:', error);
+          return false;
+        }
+      }
+
       /** Tool-row control: hands the request to the native reference picker. */
       function ContextButton(props) {
         const t = props.t !== undefined ? props.t : EN;
-        const actions = props.inputActions;
-        const ready = actions !== undefined && actions !== null;
+        const { draft = '', phase } = props.useInput?.((state) => state) ?? {};
+        const ready = referenceReady(props, phase);
         return h('button', {
           type: 'button',
           className: 'dsh-input-recall-ctx',
           title: t.contextHint,
           'aria-label': t.context,
+          'aria-haspopup': 'listbox',
           disabled: !ready,
           onMouseDown: (event) => {
             // Preserve the editor's selection without activating on press.
@@ -267,14 +687,7 @@
           },
           onClick: (event) => {
             if (!ready) return;
-            try {
-              if (actions.insertText('@', actions.captureInsertion())) {
-                const card = event.currentTarget?.closest('[data-composer-card]');
-                editorOf(card ?? null)?.focus({ preventScroll: true });
-              }
-            } catch (error) {
-              console.warn('[dsh-input-recall] cannot open the reference picker:', error);
-            }
+            openReference(props, draft, event.currentTarget);
           },
         }, h(Paperclip));
       }
@@ -325,12 +738,26 @@
           if (dismissed !== '' && dismissed !== draft) setDismissed('');
         }, [draft, dismissed]);
 
+        const pending = React.useRef({ frame: null, timer: null, generation: 0 });
+        function cancelRecallWork() {
+          const work = pending.current;
+          work.generation += 1;
+          if (work.frame !== null) window.cancelAnimationFrame?.(work.frame);
+          if (work.timer !== null) window.clearTimeout?.(work.timer);
+          work.frame = work.timer = null;
+          mem.current.selfApplying = false;
+        }
         React.useEffect(() => {
           mem.current.browse = null;
+          cancelRecallWork();
+          return cancelRecallWork;
         }, [props.sessionId, phase]);
 
         function applyDraft(text) {
           if (actions === undefined || actions === null) return;
+          cancelRecallWork();
+          const work = pending.current;
+          const generation = work.generation;
           mem.current.selfApplying = true;
           try {
             actions.setDraft(text);
@@ -343,7 +770,9 @@
           if (mem.current.browse) mem.current.browse.expected = text;
           mem.current.dismissed = '';
           setDismissed('');
-          window.requestAnimationFrame(() => {
+          work.frame = window.requestAnimationFrame(() => {
+            if (work.generation !== generation) return;
+            work.frame = null;
             const editor = editorOf(findCard(rootRef.current));
             if (editor !== null) {
               try {
@@ -356,7 +785,9 @@
           });
           // React may flush the draft's `input` event after the frame; keep the
           // programmatic-edit guard up briefly so it cannot cancel a recall.
-          window.setTimeout(() => {
+          work.timer = window.setTimeout(() => {
+            if (work.generation !== generation) return;
+            work.timer = null;
             mem.current.selfApplying = false;
           }, 180);
         }
@@ -375,6 +806,28 @@
           }
         }
 
+        function nativeMenuOpen(card) {
+          // The session controller owns menu state regardless of portal placement.
+          try {
+            const scope = props.sessions?.scope?.(props.sessionId);
+            const snapshot = scope && props.inputTriggers?.sessionOf?.(scope)?.menu?.getSnapshot?.();
+            if (typeof snapshot?.open === 'boolean') return snapshot.open;
+          } catch (error) {
+            // Older/unmounted hosts fall back to visible DOM, never stale state.
+          }
+          if (card.querySelector('[role="listbox"]') !== null) return true;
+          for (const menu of document.querySelectorAll?.('[role="listbox"], [role="menu"]') ?? []) {
+            const owner = menu.closest?.('[data-session-id]');
+            const sessionId = menu.getAttribute?.('data-session-id') ?? owner?.getAttribute?.('data-session-id');
+            if (sessionId && sessionId !== props.sessionId) continue;
+            if (menu.hidden || menu.closest?.('[hidden], [aria-hidden="true"]')) continue;
+            const style = window.getComputedStyle(menu);
+            if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') continue;
+            if (menu.getClientRects?.().length > 0) return true;
+          }
+          return false;
+        }
+
         function onKeyDown(event) {
           if (phase !== 'plain' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
           const card = findCard(rootRef.current);
@@ -384,7 +837,7 @@
           const inside = target === editor || (typeof Node !== 'undefined' && target instanceof Node && editor.contains(target));
           if (inside === false) return;
           // An open `/` or `@` menu owns the arrows, Tab and Escape.
-          if (card.querySelector('[role="listbox"]') !== null) return;
+          if (nativeMenuOpen(card)) return;
 
           const state = mem.current;
           const key = event.key;
@@ -430,6 +883,8 @@
             if (!plainTextDraft) return;
             // A host-side edit (e.g. a toolbar insertion) may not emit DOM input.
             if (state.browse && state.draft !== state.browse.expected) state.browse = null;
+            // Keep selection and multi-line editor navigation owned by the host.
+            if (key === 'ArrowUp' ? !caretOnFirstLine(editor) : !caretAtEnd(editor)) return;
             const list = state.browse?.entries ?? state.entries;
             if (key === 'ArrowUp') {
               if (list.length === 0) return;
@@ -549,10 +1004,45 @@
       }
 
       return {
-        inject: ['slots'],
+        inject: ['slots', 'sessions', 'inputTriggers'],
         apply(ctx) {
           installStyles();
           const t = copyOf(ctx);
+          const sessions = ctx.get('sessions');
+          const inputTriggers = ctx.get('inputTriggers');
+          const hostServices = { sessions };
+          const adapter = createHostAdapter(hostServices);
+          const adaptersRef = { current: { host: adapter, navigation: null, panel: null } };
+          for (const key of ['modelDirectories', 'workspaces']) {
+            if (typeof ctx.inject === 'function') ctx.inject([key], scope => {
+              hostServices[key] = scope[key] ?? scope.get?.(key);
+              scope.effect?.(() => () => { delete hostServices[key]; });
+            });
+          }
+          if (typeof ctx.inject === 'function') {
+            ctx.inject(['uiWorkspace'], scope => {
+              hostServices.uiWorkspace = scope.uiWorkspace ?? scope.get?.('uiWorkspace');
+              adaptersRef.current.navigation = createNavigationAdapter(hostServices);
+              scope.effect?.(() => () => {
+                delete hostServices.uiWorkspace;
+                adaptersRef.current.navigation = null;
+              });
+            });
+            ctx.inject(['layout', 'pluginNavigation'], scope => {
+              hostServices.layout = scope.layout ?? scope.get?.('layout');
+              hostServices.pluginNavigation = scope.pluginNavigation ?? scope.get?.('pluginNavigation');
+              adaptersRef.current.panel = createPanelAdapter({
+                slots: ctx.slots,
+                layout: hostServices.layout,
+                pluginNavigation: hostServices.pluginNavigation,
+              });
+              scope.effect?.(() => () => {
+                delete hostServices.layout;
+                delete hostServices.pluginNavigation;
+                adaptersRef.current.panel = null;
+              });
+            });
+          }
           const disposers = [];
           let disposed = false;
           const track = (value) => {
@@ -563,7 +1053,7 @@
           try {
             track(ctx.slots.inject(SLOT_LEFT, () => ctx.slots.register(
               { name: SLOT_LEFT, id: 'dsh-input-recall:context', order: 20 },
-              (props) => h(ContextButton, Object.assign({}, props, { t })),
+              (props) => h(ContextButton, { ...props, t, sessions, inputTriggers }),
             )));
           } catch (error) {
             console.error('[dsh-input-recall] tool-row control failed to register:', error);
@@ -575,15 +1065,48 @@
             // inject is needed; `t` rides in through the render closure.
             track(ctx.slots.inject(SLOT_DOCK, () => ctx.slots.register(
               { name: SLOT_DOCK, id: 'dsh-input-recall:assist', order: 10 },
-              (props) => h(ComposerAssist, Object.assign({}, props, { t })),
+              (props) => h(ComposerAssist, Object.assign({}, props, { t, sessions, inputTriggers })),
             )));
           } catch (error) {
             console.error('[dsh-input-recall] composer assist failed to register:', error);
           }
 
+          // Retain only mounted composer listeners, scoped to this plugin instance.
+          const listeners = new Map();
+          const menuFor = sessionId => ({ subscribe(fn) {
+            if (!sessionId || disposed) return;
+            const group = listeners.get(sessionId) ?? new Set();
+            listeners.set(sessionId, group);
+            group.add(fn);
+            return () => { group.delete(fn); if (!group.size && listeners.get(sessionId) === group) listeners.delete(sessionId); };
+          } });
+          track(ctx.slots.inject(SLOT_LEFT, () => ctx.slots.register(
+            { name: SLOT_LEFT, id: 'dsh-input-recall:add', order: 21 },
+            props => h(AddMenuButton, { ...props, t, sessions, inputTriggers, adapter, adapters: adaptersRef.current, menu: menuFor(props.sessionId) }),
+          )));
+          if (typeof ctx.inject === 'function') ctx.inject(['commandUi'], scope => {
+            const commands = scope.commandUi ?? scope.get?.('commandUi');
+            if (typeof commands?.register !== 'function') return;
+            const notify = (session, kind) => { for (const fn of listeners.get(session?.sessionId) ?? []) fn(kind); };
+            const rows = commandContributions({ adapter, copy: t === ZH ? {add:'添加上下文',model:'模型',reasoning:'推理',status:'状态'} : {},
+              hasComposer: session => listeners.has(session?.sessionId),
+              openAddMenu: session => notify(session, 'add'), openStatus: session => notify(session, 'status') });
+            const registerRow = (target, row) => target.effect(() => {
+              try { return commands.register(row); }
+              catch (error) { console.warn('[dsh-input-recall] cannot register command:', row?.name, error); }
+            });
+            for (const row of rows) {
+              // Missing optional directory means no fake model command contribution.
+              if (row.ui.kind === 'popupSelect') {
+                if (typeof ctx.inject === 'function') ctx.inject(['modelDirectories'], modelScope => registerRow(modelScope, row));
+              } else registerRow(scope, row);
+            }
+          });
+
           const dispose = () => {
             if (disposed) return;
             disposed = true;
+            listeners.clear();
             for (const off of disposers.splice(0)) {
               try {
                 off();

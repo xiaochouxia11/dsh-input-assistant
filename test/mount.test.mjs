@@ -72,14 +72,24 @@ test('both surfaces register on the documented session slots', () => {
     throw new Error('unexpected require: ' + name);
   });
 
-  assert.deepEqual(plugin.inject, ['slots']);
+  assert.deepEqual(plugin.inject, ['slots', 'sessions', 'inputTriggers']);
   assert.equal(typeof plugin.apply, 'function');
 
   const disposers = [];
-  const fakeCtx = {
-    get() {
-      return { getLocale: () => 'zh-CN' };
+  const opened = [];
+  const scope = {};
+  const services = {
+    locale: { getLocale: () => 'zh-CN' },
+    sessions: { scope: (id) => id === 'session-1' ? scope : undefined },
+    inputTriggers: {
+      sessionOf(sessionScope) {
+        assert.equal(sessionScope, scope);
+        return { toggleSource: (...args) => opened.push(args) };
+      },
     },
+  };
+  const fakeCtx = {
+    get: (name) => services[name],
     slots: {
       inject(name, factory) {
         const dispose = factory();
@@ -114,28 +124,45 @@ test('both surfaces register on the documented session slots', () => {
   const element = dock.render({ sessionId: 'session-1', useInput: () => ({}), inputActions: {} });
   assert.equal(element.props.t.context, '添加上下文');
   assert.equal(typeof left.render, 'function');
-  const insertions = [];
-  const span = { start: 2, end: 2 };
-  const control = left.render({ inputActions: {
-    captureInsertion: () => span,
-    insertText: (...args) => { insertions.push(args); return true; },
-  } });
-  const button = control.type(control.props);
+  const makeButton = ({ draft, phase = 'plain', sessionId = 'session-1', span }) => {
+    const control = left.render({
+      sessionId,
+      useInput: (select) => select({ draft, phase }),
+      inputActions: {
+        captureInsertion: () => span,
+        insertText: () => assert.fail('opening a menu must not type into the draft'),
+      },
+    });
+    return control.type(control.props);
+  };
   let refocused = false;
   const focusEditor = { focus: ({ preventScroll }) => { refocused = preventScroll; } };
   const currentTarget = { closest: selector => selector === '[data-composer-card]'
     ? { querySelector: selector => selector === '[data-composer-input]' ? focusEditor : null }
     : null };
-  button.props.onClick({ detail: 0, currentTarget, preventDefault() {} });
-  assert.deepEqual(insertions, [['@', span]], 'keyboard activation opens the native picker');
+  const button = makeButton({ draft: '甲乙丙丁', span: { start: 1, end: 3, draftRev: 7 } });
+  for (const mouseButton of [2, 0]) button.props.onMouseDown({ button: mouseButton, preventDefault() {} });
+  assert.deepEqual(opened, [], 'mouse down only preserves the caret');
+  button.props.onClick({ detail: 0, currentTarget });
   assert.equal(refocused, true, 'return focus so the native picker receives Escape');
-  insertions.length = 0;
-  button.props.onMouseDown({ button: 2, preventDefault() {} });
-  assert.deepEqual(insertions, [], 'right button cannot open the picker');
-  button.props.onMouseDown({ button: 0, preventDefault() {} });
-  assert.deepEqual(insertions, [], 'mouse down only preserves the caret');
-  button.props.onClick({ detail: 1, preventDefault() {} });
-  assert.deepEqual(insertions, [['@', span]], 'primary pointer click opens the picker once');
+  assert.deepEqual(opened, [['reference', {
+    trigger: '@', query: '', quoted: false, position: 'inline',
+    span: { start: 3, end: 3, draftRev: 7 },
+  }]], 'keyboard activation opens the native menu without replacing selected text');
+
+  const emptyButton = makeButton({ draft: '', span: { start: 0, end: 0, draftRev: 9 } });
+  emptyButton.props.onClick({ detail: 1, currentTarget });
+  assert.deepEqual(opened[1], ['reference', {
+    trigger: '@', query: '', quoted: false, position: 'leading',
+    span: { start: 0, end: 0, draftRev: 9 },
+  }], 'pointer activation works in the empty draft without typing a marker');
+
+  const unavailable = makeButton({ draft: '未发送', phase: 'sending' });
+  assert.equal(unavailable.props.disabled, true);
+  unavailable.props.onClick({ detail: 0, currentTarget });
+  const stale = makeButton({ draft: '', sessionId: 'closed-session' });
+  stale.props.onClick({ detail: 0, currentTarget });
+  assert.equal(opened.length, 2, 'sending or unmounted sessions cannot open the picker');
 });
 
 test('every copy key used by the client exists in both locale files', async () => {
