@@ -72,6 +72,16 @@ async function readProfile() {
   return fallback;
 }
 
+export function friendlyName(id, pkg) {
+  const raw = typeof pkg?.dsh?.title === 'string' && pkg.dsh.title !== '' ? pkg.dsh.title
+    : typeof pkg?.displayName === 'string' && pkg.displayName !== '' ? pkg.displayName
+      : String(id).split('/').pop() || String(id);
+  const base = raw.replace(/^dsh[-_]/i, '');
+  if (/[\u4e00-\u9fff]/.test(base)) return base;
+  return base.split(/[-_\s]+/).filter(Boolean).map(part =>
+    part.length <= 3 ? part.toUpperCase() : part[0].toUpperCase() + part.slice(1)).join(' ') || raw;
+}
+
 async function installedPlugins() {
   const profile = await readProfile();
   if (profile === null) return [];
@@ -80,9 +90,7 @@ async function installedPlugins() {
     if (typeof id !== 'string' || id === '' || id.startsWith('@deepseek-ai/')) return null;
     try {
       const pkg = JSON.parse(await readFile(join(profile.dir, 'node_modules', ...id.split('/'), 'package.json'), 'utf8'));
-      const label = typeof pkg?.dsh?.title === 'string' && pkg.dsh.title !== '' ? pkg.dsh.title
-        : typeof pkg?.displayName === 'string' && pkg.displayName !== '' ? pkg.displayName
-          : typeof pkg?.name === 'string' && pkg.name !== '' ? pkg.name : id;
+      const label = friendlyName(id, pkg);
       const description = typeof pkg?.description === 'string' ? pkg.description : '';
       return { id, label, description: description.length > 180 ? description.slice(0, 177) + '…' : description };
     } catch {
@@ -107,8 +115,12 @@ export function apply(ctx) {
         return;
       }
       let sessionId;
+      let limit = 0;
       try {
-        sessionId = new URL(request.url ?? '/', 'http://localhost').searchParams.get('sessionId') ?? '';
+        const url = new URL(request.url ?? '/', 'http://localhost');
+        sessionId = url.searchParams.get('sessionId') ?? '';
+        const raw = Number(url.searchParams.get('limit') ?? '0');
+        limit = Number.isInteger(raw) && raw > 0 ? Math.min(raw, 50) : 0;
       } catch {
         sessionId = '';
       }
@@ -126,7 +138,7 @@ export function apply(ctx) {
             whenToUse: typeof skill.whenToUse === 'string' ? skill.whenToUse : '',
             modelInvocable: skill.modelInvocable === true,
           }));
-        json(response, 200, { skills });
+        json(response, 200, { skills: limit > 0 ? skills.slice(0, limit) : skills, total: skills.length });
       } catch (error) {
         json(response, 500, { error: error instanceof Error ? error.message : String(error) });
       }

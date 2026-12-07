@@ -472,6 +472,7 @@
         '.dsh-input-recall-option:hover,.dsh-input-recall-option[aria-selected="true"]{background:color-mix(in srgb,var(--dsw-alias-label-secondary,#888) 9%,transparent);}',
         '.dsh-input-recall-option:disabled{opacity:.45;cursor:default;}',
         '.dsh-input-recall-dot{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.3;flex:none;}',
+        '.dsh-input-recall-picon{width:16px;height:16px;border-radius:4px;background:color-mix(in srgb,var(--dsw-alias-label-secondary,#888) 12%,transparent);color:var(--dsw-alias-label-secondary,inherit);display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:600;flex:none;line-height:1;}',
         '.dsh-input-recall-option[aria-selected="true"] .dsh-input-recall-dot{opacity:1;background:var(--dsw-alias-brand-primary,#0f766e);}',
         '.dsh-input-recall-reason{margin-left:auto;font-size:10px;opacity:.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42%;}',
         '.dsh-input-recall-desc{flex:1 1 0;min-width:0;margin-left:6px;font-size:10px;line-height:1.2;opacity:.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
@@ -583,6 +584,8 @@
         const [statusData, setStatusData] = React.useState(null);
         const [skills, setSkills] = React.useState(null);
         const [plugins, setPlugins] = React.useState(null);
+        const [previewSkills, setPreviewSkills] = React.useState([]);
+        const [previewPlugins, setPreviewPlugins] = React.useState([]);
         const [index, setIndex] = React.useState(0);
         const operation = React.useRef(0);
         const root = React.useRef(null);
@@ -612,6 +615,23 @@
           document.addEventListener('pointerdown', dismiss);
           return () => document.removeEventListener('pointerdown', dismiss);
         }, [open]);
+        React.useEffect(() => {
+          if (!open) return;
+          let cancelled = false;
+          const load = async (url, key, set) => {
+            try {
+              const response = await fetch(url, { credentials: 'same-origin' });
+              if (!response.ok) return;
+              const data = await response.json().catch(() => null);
+              if (!cancelled && Array.isArray(data?.[key])) set(data[key]);
+            } catch {
+              // Preview is optional; the full submenu still reports real errors.
+            }
+          };
+          void load('/dsh-input-recall/plugins', 'plugins', setPreviewPlugins);
+          if (sessionId) void load('/dsh-input-recall/skills?sessionId=' + encodeURIComponent(sessionId) + '&limit=4', 'skills', setPreviewSkills);
+          return () => { cancelled = true; };
+        }, [open, sessionId]);
         const zh = t === ZH;
         const copy = zh ? {groupContext:'上下文',groupCapability:'能力',groupStatus:'状态',groupSession:'会话',reference:'引用文件或会话',upload:'上传附件',uploadHint:'请使用宿主附件入口',skills:'技能',plugins:'插件',goals:'目标',plans:'计划模式',schedules:'定时任务',model:'模型',reasoning:'推理',status:'状态',newSession:'新会话',forkSession:'派生会话',archiveSession:'归档会话',unavailable:'请使用宿主对应入口'} : {};
         const modelAvailable = props.adapter?.available(sessionId) === true && phase === 'plain';
@@ -622,6 +642,32 @@
         for (const group of groups) for (const item of group.items) {
           if (item.id === 'reference') item.available = canReference;
           if (item.id === 'model' || item.id === 'reasoning') item.available = modelAvailable;
+        }
+        const previewGroups = [];
+        if (previewPlugins.length > 0) {
+          previewGroups.push({
+            id: 'pluginsInstalled', label: zh ? '已安装插件' : 'Installed plugins',
+            items: previewPlugins.slice(0, 4).map(plugin => ({
+              id: plugin.id, label: plugin.label, detail: plugin.description || '', description: plugin.description || '',
+              kind: 'plugin', available: true,
+            })).concat([{ id: 'allPlugins', label: zh ? '查看全部插件' : 'All plugins', kind: 'drill', drill: 'plugins', available: true }]),
+          });
+        }
+        if (previewSkills.length > 0) {
+          previewGroups.push({
+            id: 'skillsPreview', label: zh ? '技能' : 'Skills',
+            items: previewSkills.slice(0, 4).map(skill => ({
+              id: 'skill:' + skill.name, label: skill.name, detail: skill.description || skill.whenToUse || '',
+              description: skill.description || skill.whenToUse || '', kind: 'skill', available: true,
+            })).concat([{ id: 'allSkills', label: zh ? '查看全部技能' : 'All skills', kind: 'drill', drill: 'skills', available: true }]),
+          });
+        }
+        if (previewGroups.length > 0) {
+          for (const group of groups) {
+            group.items = group.items.filter(item => !((item.id === 'plugins' && previewPlugins.length > 0) || (item.id === 'skills' && previewSkills.length > 0)));
+          }
+          const at = groups.findIndex(group => group.id === 'capability');
+          groups.splice(at < 0 ? groups.length : at, 0, ...previewGroups);
         }
         async function request(work, settle) {
           const token = ++operation.current; setError(''); setBusy(true);
@@ -664,6 +710,22 @@
               if (!response.ok) throw new Error(data?.error || ('HTTP ' + response.status));
               return Array.isArray(data?.plugins) ? data.plugins : [];
             }, list => { setPlugins(list); setQuery(''); setIndex(0); });
+            return;
+          }
+          if (item.kind === 'drill') {
+            const target = item.drill;
+            void request(async () => {
+              const url = target === 'skills'
+                ? '/dsh-input-recall/skills?sessionId=' + encodeURIComponent(sessionId)
+                : '/dsh-input-recall/plugins';
+              const response = await fetch(url, { credentials: 'same-origin' });
+              const data = await response.json().catch(() => null);
+              if (!response.ok) throw new Error(data?.error || ('HTTP ' + response.status));
+              return Array.isArray(data?.[target]) ? data[target] : [];
+            }, list => {
+              if (target === 'skills') setSkills(list); else setPlugins(list);
+              setQuery(''); setIndex(0);
+            });
             return;
           }
           if (item.kind === 'plugin') {
@@ -721,7 +783,9 @@
           disabled: busy || !item.available, className: 'dsh-input-recall-option',
           onClick: event => pickItem(item, event.currentTarget),
         },
-          h('span', { className: 'dsh-input-recall-dot' }),
+          item.kind === 'plugin'
+            ? h('span', { className: 'dsh-input-recall-picon', 'aria-hidden': 'true' }, String(item.label || '?').slice(0, 1).toUpperCase())
+            : h('span', { className: 'dsh-input-recall-dot' }),
           h('span', { className: 'dsh-input-recall-name' }, item.label),
           item.detail && h('span', { className: 'dsh-input-recall-desc', title: item.detail }, item.detail),
           item.option?.active && h('span', { className: 'dsh-input-recall-reason' }, zh ? '当前' : 'Current'),

@@ -1,10 +1,10 @@
-# Input Assistant · Local History
+﻿# Input Assistant · Local History
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 
 Open the native file or conversation picker from the composer toolbar, recall earlier inputs, and complete repeated text locally. The native `+` and slash menus stay intact. No extra model requests or API key.
 
-> **Verification for v0.2.1:** 74 automated tests pass; an isolated DSH 0.2.2-rc.5 Web profile exercised the toolbar, native menus, history, completion, installed-plugin list, skill list, and skill insertion. Windows Desktop needs a DSH restart for the host route and has not been verified separately; the plugin is not listed in the community marketplace.
+> **Verification for v0.2.2:** 76 automated tests pass; an isolated DSH 0.2.2-rc.5 Web profile and Windows Desktop DSH exercised the toolbar, native menus, history, completion, inline installed-plugin/skill previews, drill-down lists, and skill insertion. The desktop host needs a plugin reload for its routes; the plugin is not listed in the community marketplace.
 
 ## Preview
 
@@ -12,13 +12,17 @@ The paperclip is beside the workspace permission control; the native `+` remains
 
 ![DSH composer toolbar with the paperclip beside the permission control](assets/composer-toolbar.png)
 
+Open **＋ Add** to see the current profile’s installed plugins and the session’s skills first; **All plugins / All skills** opens the complete list. This screenshot uses an isolated test profile.
+
+![DSH Add menu with inline installed plugins and skills](assets/add-menu-inline.png)
+
 When a draft matches an earlier input, the remainder appears beneath the composer. This screenshot uses synthetic test data.
 
 ![Local completion with Tab, Alt-arrow and Escape shortcuts](assets/local-completion.png)
 
 ## Install and remove
 
-Add `github:xiaochouxia11/dsh-input-assistant#v0.2.1` in the DeepSeek Harness plugin manager. Alternatively, add `dsh-input-recall-0.2.1.tgz` or its download URL from the [v0.2.1 release](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.1), not the automatically generated source ZIP. If prompted, fully quit and reopen the desktop app. Disable or remove the plugin from the manager; no conversation data needs to be removed.
+Add `github:xiaochouxia11/dsh-input-assistant#v0.2.2` in the DeepSeek Harness plugin manager. Alternatively, add `dsh-input-recall-0.2.2.tgz` or its download URL from the [v0.2.2 release](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.2), not the automatically generated source ZIP. If prompted, fully quit and reopen the desktop app. Disable or remove the plugin from the manager; no conversation data needs to be removed.
 
 ## Migrate from this project's v0.1.0
 
@@ -48,9 +52,9 @@ Independent community project, not affiliated with DeepSeek, OpenAI or Doubao. N
 - **No recall:** A non-empty draft, even whitespace, will not be replaced on the first `↑`. Only confirmed text-only messages loaded in the current conversation are eligible.
 - **Another plugin uses the same name:** Check the repository owner (`xiaochouxia11`). Release `v0.1.0` shares its internal package name with another marketplace plugin; avoid installing both in one profile. The legacy release remains available for existing users.
 - **No reference candidates:** The paperclip uses DSH’s native reference results. If typing `@` also yields nothing, check which workspace files or other conversations are available in this session. The plugin does not scan files on its own.
-- **What is in the Add menu?** v0.2.1 shows Reference, Model, Reasoning, Status, Installed plugins, Skills, Schedules, New session, Fork session, and Archive session. Installed plugins list the plugins actually installed in this profile with a one-line description; Skills list the current session’s skills and insert “Use the <name> skill:” into the composer. Plugins/Schedules are enabled only when the host registers the corresponding main panel. Upload, MCP, Goals, and Plan mode stay disabled until reliable entry points exist. Stop active work before archiving a running session.
+- **What is in the Add menu?** v0.2.2 opens with the current profile’s installed plugins and the session’s skills inline, plus All plugins / All skills drill-downs, Reference, Model, Reasoning, Status, Schedules, New session, Fork session, and Archive session. Installed plugins show friendly names and a one-line description; Skills insert “Use the <name> skill:” into the composer. Plugins/Schedules are enabled only when the host registers the corresponding main panel. Upload, MCP, Goals, and Plan mode stay disabled until reliable entry points exist. Stop active work before archiving a running session.
 - **Not in the marketplace:** This project is not listed yet. Use a GitHub installation method above.
 
 ## Development and verification
 
-With Node.js 22 or later, run `npm ci`, then `npm test`. v0.2.1 passes 74 automated tests covering history, keyboard safety, slot registration, static rendering, and the model/session adapters. An isolated DSH Web profile also exercised v0.2.1’s toolbar, native menus, history, completion, Add menu, and session actions, plus v0.1.1 installation and removal. Windows Desktop and other host versions were not separately verified.
+With Node.js 22 or later, run `npm ci`, then `npm test`. v0.2.2 passes 76 automated tests covering history, keyboard safety, slot registration, static rendering, the model/session adapters, and plugin friendly names. An isolated DSH Web profile and Windows Desktop DSH also exercised the toolbar, native menus, history, completion, inline plugin/skill lists, drill-downs, and session actions. Other host versions were not separately verified.

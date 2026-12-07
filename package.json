@@ -1,6 +1,6 @@
 {
   "name": "dsh-input-recall",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "description": "输入助手：引用文件或会话、历史召回与本地补全。",
   "keywords": [
@@ -35,6 +35,7 @@
     "README.en.md",
     "CHANGELOG.md",
     "assets/composer-toolbar.png",
+    "assets/add-menu-inline.png",
     "assets/local-completion.png"
   ],
   "dsh": {

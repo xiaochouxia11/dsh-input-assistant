@@ -1,5 +1,14 @@
 # 更新记录 / Changelog
 
+## [0.2.2](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.2) — 2026-12-07
+
+- 添加菜单把「已安装插件」和「技能」提到能力分组之前，主菜单打开即可看到真实插件和技能，而不是只看到一排禁用项。
+- 已安装插件显示友好名称（去掉 scope 和 `dsh-` 前缀并分词），例如 `@copylee/dsh-office` 显示为 “Office”、`@dightendless/dsh-bridge-browser` 显示为 “Bridge Browser”；插件行使用首字母图标，名称与说明分行省略。
+- 主菜单保留「查看全部插件 / 查看全部技能」入口；子菜单仍显示完整列表。插件名与技能名分开限宽，技能说明用剩余空间省略。
+- 技能点选后插入“使用 <技能名> 技能：”，不发送消息、不改变草稿以外的状态。
+- 验证：76 项自动测试通过；隔离 DSH Web 实例与桌面 DSH 0.2.2-rc.5 均实测主菜单内联插件/技能、子菜单、技能插入；桌面宿主路由需重新加载插件后生效。
+- Inline installed-plugin and skill previews now appear before the capability group, with friendly plugin names, first-letter badges, and drill-down entries for the full lists.
+
 ## [0.2.1](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.1) — 2026-12-07
 
 - 添加菜单新增「已安装插件」和「技能」两个真实子列表，数据分别来自当前 profile 的 bundle 清单和当前会话的技能目录，不再把「技能」显示为禁用项。
