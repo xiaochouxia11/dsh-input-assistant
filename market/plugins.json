@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "generatedAt": "2026-12-07T12:40:00.000Z",
+  "generatedAt": "2026-12-07T15:20:00.000Z",
   "count": 1,
   "plugins": [
     {
@@ -9,12 +9,12 @@
       "url": "https://github.com/xiaochouxia11/dsh-input-assistant",
       "category": "ui",
       "description": {
-        "en": "Adds a paperclip reference entry and an Add menu to the chat composer: see installed plugins and the session's skills inline, quote files or sessions, recall and complete your own input history, and reach model, reasoning, status, panel and session actions without replacing the native + or / entry points.",
-        "zh": "在聊天输入框加入回形针引用入口与「＋ 添加」菜单：直接看到已安装插件和当前会话技能，引用文件或会话、召回并补全自己的输入历史，并在不替换宿主 + 与 / 入口的前提下访问模型、推理、状态、面板与会话操作。"
+        "en": "v0.2.3: native references, local history/completion, full plugin/skill search, recoverable catalog errors and draft-safe native skill gestures with a prose prefix (not atomic chips). Plugin entries open management, not tool invocation. Automated tests, independent review and UI QA passed.",
+        "zh": "v0.2.3：原生引用、本地历史与补全、插件/技能全量搜索、可重试目录错误，以及保护草稿的普通前缀原生技能手势（非原子标签）。插件条目仅打开管理页，不调用工具。自动测试、独立审查与 UI QA 已通过。"
       },
-      "tarball": "https://github.com/xiaochouxia11/dsh-input-assistant/releases/download/v0.2.2/dsh-input-recall-0.2.2.tgz",
-      "version": "0.2.2",
-      "install": "dsh plugin --profile desktop add github:xiaochouxia11/dsh-input-assistant#v0.2.2",
+      "tarball": "https://github.com/xiaochouxia11/dsh-input-assistant/releases/download/v0.2.3/dsh-input-recall-0.2.3.tgz",
+      "version": "0.2.3",
+      "install": "dsh plugin --profile desktop add github:xiaochouxia11/dsh-input-assistant#v0.2.3",
       "added": "2026-12-04"
     }
   ]

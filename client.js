@@ -290,7 +290,7 @@
   function filterAddItems(groups, query) {
     const needle = typeof query === 'string' ? query.trim().toLowerCase() : '';
     const items = (Array.isArray(groups) ? groups : []).flatMap(group => (Array.isArray(group?.items) ? group.items : []).map(item => ({ ...item, group: group.id, groupLabel: group.label })));
-    return needle === '' ? items : items.filter(item => [item.id, item.label, item.group, item.groupLabel].some(value => typeof value === 'string' && value.toLowerCase().includes(needle)));
+    return needle === '' ? items : items.filter(item => [item.id, item.label, item.description, item.detail, item.group, item.groupLabel].some(value => typeof value === 'string' && value.toLowerCase().includes(needle)));
   }
 
   function catalogModels(catalog) {
@@ -586,6 +586,8 @@
         const [plugins, setPlugins] = React.useState(null);
         const [previewSkills, setPreviewSkills] = React.useState([]);
         const [previewPlugins, setPreviewPlugins] = React.useState([]);
+        const [catalogState, setCatalogState] = React.useState({});
+        const [catalogRetry, setCatalogRetry] = React.useState(0);
         const [index, setIndex] = React.useState(0);
         const operation = React.useRef(0);
         const root = React.useRef(null);
@@ -594,8 +596,7 @@
           insertion.current = null;
           if (!canReference) return;
           try {
-            const { end, draftRev } = props.inputActions.captureInsertion();
-            insertion.current = { end, draftRev };
+            insertion.current = { ...props.inputActions.captureInsertion(), sessionId };
           } catch (error) {
             insertion.current = false;
             console.warn('[dsh-input-recall] cannot capture editor selection:', error);
@@ -605,33 +606,42 @@
         rememberRef.current = rememberInsertion;
         const loadStatusRef = React.useRef(null);
         React.useEffect(() => {
-          setOpen(false);
+          ++operation.current;
+          insertion.current = null;
+          setOpen(false); setPreviewSkills([]); setPreviewPlugins([]); setCatalogState({});
+          setSkills(null); setPlugins(null); setRows(null); setStatusData(null); setError(''); setBusy(false);
           const unsubscribe = menu?.subscribe(kind => { ++operation.current; rememberRef.current(); setQuery(''); setRows(null); setSkills(null); setPlugins(null); setError(''); setBusy(false); setIndex(0); setStatus(kind === 'status'); setOpen(true); if(kind === 'status') void loadStatusRef.current?.(); });
           return () => { ++operation.current; unsubscribe?.(); };
         }, [sessionId]);
         React.useEffect(() => {
           if (!open) return;
-          const dismiss = event => { if (!root.current?.contains(event.target)) setOpen(false); };
+          const dismiss = event => { if (!root.current?.contains(event.target)) { ++operation.current; setBusy(false); setOpen(false); } };
           document.addEventListener('pointerdown', dismiss);
           return () => document.removeEventListener('pointerdown', dismiss);
         }, [open]);
         React.useEffect(() => {
           if (!open) return;
-          let cancelled = false;
+          const controller = new AbortController();
           const load = async (url, key, set) => {
+            set([]);
+            setCatalogState(state => ({ ...state, [key]: { loading: true } }));
             try {
-              const response = await fetch(url, { credentials: 'same-origin' });
-              if (!response.ok) return;
-              const data = await response.json().catch(() => null);
-              if (!cancelled && Array.isArray(data?.[key])) set(data[key]);
-            } catch {
-              // Preview is optional; the full submenu still reports real errors.
+              const response = await fetch(url, { credentials: 'same-origin', signal: controller.signal });
+              const data = await response.json();
+              if (!response.ok) throw new Error(data?.error || ('HTTP ' + response.status));
+              if (!Array.isArray(data?.[key])) throw new Error('Invalid ' + key + ' catalog');
+              if (!controller.signal.aborted) {
+                set(data[key]);
+                setCatalogState(state => ({ ...state, [key]: { loading: false, empty: data[key].length === 0 } }));
+              }
+            } catch (err) {
+              if (!controller.signal.aborted) setCatalogState(state => ({ ...state, [key]: { loading: false, error: err?.message || String(err) } }));
             }
           };
           void load('/dsh-input-recall/plugins', 'plugins', setPreviewPlugins);
-          if (sessionId) void load('/dsh-input-recall/skills?sessionId=' + encodeURIComponent(sessionId) + '&limit=4', 'skills', setPreviewSkills);
-          return () => { cancelled = true; };
-        }, [open, sessionId]);
+          if (sessionId) void load('/dsh-input-recall/skills?sessionId=' + encodeURIComponent(sessionId), 'skills', setPreviewSkills);
+          return () => controller.abort();
+        }, [open, sessionId, catalogRetry]);
         const zh = t === ZH;
         const copy = zh ? {groupContext:'上下文',groupCapability:'能力',groupStatus:'状态',groupSession:'会话',reference:'引用文件或会话',upload:'上传附件',uploadHint:'请使用宿主附件入口',skills:'技能',plugins:'插件',goals:'目标',plans:'计划模式',schedules:'定时任务',model:'模型',reasoning:'推理',status:'状态',newSession:'新会话',forkSession:'派生会话',archiveSession:'归档会话',unavailable:'请使用宿主对应入口'} : {};
         const modelAvailable = props.adapter?.available(sessionId) === true && phase === 'plain';
@@ -647,7 +657,7 @@
         if (previewPlugins.length > 0) {
           previewGroups.push({
             id: 'pluginsInstalled', label: zh ? '已安装插件' : 'Installed plugins',
-            items: previewPlugins.slice(0, 4).map(plugin => ({
+            items: (query.trim() ? previewPlugins : previewPlugins.slice(0, 4)).map(plugin => ({
               id: plugin.id, label: plugin.label, detail: plugin.description || '', description: plugin.description || '',
               kind: 'plugin', available: true,
             })).concat([{ id: 'allPlugins', label: zh ? '查看全部插件' : 'All plugins', kind: 'drill', drill: 'plugins', available: true }]),
@@ -656,9 +666,9 @@
         if (previewSkills.length > 0) {
           previewGroups.push({
             id: 'skillsPreview', label: zh ? '技能' : 'Skills',
-            items: previewSkills.slice(0, 4).map(skill => ({
+            items: (query.trim() ? previewSkills : previewSkills.slice(0, 4)).map(skill => ({
               id: 'skill:' + skill.name, label: skill.name, detail: skill.description || skill.whenToUse || '',
-              description: skill.description || skill.whenToUse || '', kind: 'skill', available: true,
+              description: skill.description || skill.whenToUse || '', kind: 'skill', available: phase === 'plain' && typeof props.inputActions?.insertText === 'function',
             })).concat([{ id: 'allSkills', label: zh ? '查看全部技能' : 'All skills', kind: 'drill', drill: 'skills', available: true }]),
           });
         }
@@ -681,6 +691,13 @@
         loadStatusRef.current = loadStatus;
         const pickItem = (item, anchor) => {
           if (busy || item.available !== true) return;
+          if (item.kind === 'plugin') {
+            void request(() => {
+              if (typeof props.adapters?.panel?.openBundle !== 'function') throw new Error('Host plugin page unavailable');
+              return props.adapters.panel.openBundle(item.id);
+            }, () => setOpen(false));
+            return;
+          }
           if (item.id === 'reference') {
             if(openReference(props, draft, anchor, insertion.current)) setOpen(false);
             else setError(zh?'无法打开引用，请回到输入框重试':'Cannot open references; return to the composer and retry');
@@ -699,7 +716,8 @@
               const response = await fetch('/dsh-input-recall/skills?sessionId=' + encodeURIComponent(sessionId), { credentials: 'same-origin' });
               const data = await response.json().catch(() => null);
               if (!response.ok) throw new Error(data?.error || ('HTTP ' + response.status));
-              return Array.isArray(data?.skills) ? data.skills : [];
+              if (!Array.isArray(data?.skills)) throw new Error('Invalid skills catalog');
+              return data.skills;
             }, list => { setSkills(list); setQuery(''); setIndex(0); });
             return;
           }
@@ -708,7 +726,8 @@
               const response = await fetch('/dsh-input-recall/plugins', { credentials: 'same-origin' });
               const data = await response.json().catch(() => null);
               if (!response.ok) throw new Error(data?.error || ('HTTP ' + response.status));
-              return Array.isArray(data?.plugins) ? data.plugins : [];
+              if (!Array.isArray(data?.plugins)) throw new Error('Invalid plugins catalog');
+              return data.plugins;
             }, list => { setPlugins(list); setQuery(''); setIndex(0); });
             return;
           }
@@ -721,23 +740,27 @@
               const response = await fetch(url, { credentials: 'same-origin' });
               const data = await response.json().catch(() => null);
               if (!response.ok) throw new Error(data?.error || ('HTTP ' + response.status));
-              return Array.isArray(data?.[target]) ? data[target] : [];
+              if (!Array.isArray(data?.[target])) throw new Error('Invalid ' + target + ' catalog');
+              return data[target];
             }, list => {
               if (target === 'skills') setSkills(list); else setPlugins(list);
               setQuery(''); setIndex(0);
             });
             return;
           }
-          if (item.kind === 'plugin') {
-            try { setOpen(false); Promise.resolve(props.adapters?.panel?.openBundle(item.id)).catch(err => setError(err?.message || String(err))); }
-            catch (err) { setError(err?.message || String(err)); }
-            return;
-          }
           if (item.kind === 'skill') {
             try {
-              const span = props.inputActions.captureInsertion();
-              const text = `${zh ? '使用 ' : 'Use the '}${item.label}${zh ? ' 技能：' : ' skill: '}`;
-              if (props.inputActions.insertText(text, span) !== true) throw new Error(zh ? '无法插入技能名' : 'Could not insert the skill name');
+              const current = props.inputActions.captureInsertion();
+              const span = insertion.current;
+              if (phase !== 'plain' || !span || span.sessionId !== sessionId || span.draftRev !== current.draftRev) {
+                throw new Error(zh ? '草稿已变化，请回到输入框重新打开菜单' : 'Draft changed; return to the composer and reopen the menu');
+              }
+              if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.label)) throw new Error(zh ? '技能名称无效' : 'Invalid skill name');
+              // Match the host's native skill gesture, including its whitespace boundary.
+              const before = draft.slice(0, span.start);
+              const prefix = before.slice(before.lastIndexOf('\n') + 1).trim() === '' ? (zh ? '使用 ' : 'Use ') : !/\s$/.test(before) ? ' ' : '';
+              const text = prefix + '/' + item.label + ' ';
+              if (props.inputActions.insertText(text, { start: span.start, end: span.end, draftRev: span.draftRev }) !== true) throw new Error(zh ? '无法插入技能名' : 'Could not insert the skill name');
               setOpen(false);
             } catch (err) { setError(err?.message || String(err)); }
             return;
@@ -751,7 +774,7 @@
         };
         const skillItems = Array.isArray(skills) ? skills.map(skill => ({
           id: 'skill:' + skill.name, label: skill.name, detail: skill.description || skill.whenToUse || '',
-          kind: 'skill', available: true, group: 'skills', groupLabel: zh ? '技能' : 'Skills',
+          kind: 'skill', available: phase === 'plain' && typeof props.inputActions?.insertText === 'function', group: 'skills', groupLabel: zh ? '技能' : 'Skills',
         })) : null;
         const pluginItems = Array.isArray(plugins) ? plugins.map(plugin => ({
           id: plugin.id, label: plugin.label, detail: plugin.description || '',
@@ -760,12 +783,23 @@
         const base = skillItems ?? pluginItems ?? filterAddItems(groups, query);
         const needle = query.trim().toLowerCase();
         const visible = rows ? rows.options.filter(row => (row.label+' '+(row.group?.label||'')).toLowerCase().includes(needle)).map(option=>({id:option.id,label:option.label,available:true,option}))
-          : (needle === '' ? base : base.filter(item => (item.label+' '+(item.detail||'')+' '+(item.groupLabel||'')).toLowerCase().includes(needle)));
+          : (needle === '' ? base : base.filter(item => (item.id+' '+item.label+' '+(item.detail||'')+' '+(item.groupLabel||'')).toLowerCase().includes(needle)));
+        const selectedIndex = busy ? -1 : visible[index]?.available === true ? index : visible.findIndex(item => item.available === true);
+        const selectionKey = visible.map(item => item.id + ':' + item.available).join('\n');
+        React.useEffect(() => {
+          if (index !== selectedIndex) setIndex(selectedIndex);
+          if (open && selectedIndex >= 0) root.current?.querySelectorAll?.('[role="option"]')?.[selectedIndex]?.scrollIntoView?.({ block: 'nearest' });
+        }, [open, selectedIndex, selectionKey]);
         const keyboard = event => {
           if(event.nativeEvent?.isComposing || event.isComposing || event.keyCode===229 || event.ctrlKey || event.altKey || event.metaKey) return;
           if(event.key==='Escape') { event.preventDefault();event.stopPropagation();++operation.current;setOpen(false);root.current?.querySelector('button')?.focus(); }
-          if(event.key==='ArrowDown' || event.key==='ArrowUp') { event.preventDefault();event.stopPropagation();setIndex((index+(event.key==='ArrowDown'?1:-1)+visible.length)%Math.max(1,visible.length)); }
-          if(event.key==='Enter') { event.preventDefault();event.stopPropagation();const item=visible[index] ?? visible[0];if(item)pickItem(item,root.current?.querySelector('button')); }
+          if(event.key==='ArrowDown' || event.key==='ArrowUp') {
+            event.preventDefault(); event.stopPropagation();
+            const enabled = visible.map((item, i) => item.available === true ? i : -1).filter(i => i >= 0);
+            const at = enabled.indexOf(selectedIndex);
+            if (enabled.length) setIndex(enabled[(at + (event.key === 'ArrowDown' ? 1 : -1) + enabled.length) % enabled.length]);
+          }
+          if(event.key==='Enter') { event.preventDefault();event.stopPropagation();const item=visible[selectedIndex];if(item)pickItem(item,root.current?.querySelector('button')); }
         };
         const label = zh ? '添加' : 'Add';
         const search = zh ? '搜索添加项' : 'Search actions';
@@ -779,7 +813,7 @@
           else grouped.push({ label: groupLabel, items: [{ item, index: i }] });
         }
         const optionRow = ({ item, index: i }) => h('button', {
-          key: item.id, type: 'button', role: 'option', 'aria-selected': index === i,
+          key: item.id, type: 'button', role: 'option', 'aria-selected': selectedIndex === i,
           disabled: busy || !item.available, className: 'dsh-input-recall-option',
           onClick: event => pickItem(item, event.currentTarget),
         },
@@ -805,6 +839,16 @@
             h('input', { autoFocus: true, 'aria-label': search, placeholder: search, value: query, onChange: e => { setQuery(e.target.value); setIndex(0); } }),
             busy && h('p', { role: 'status', className: 'dsh-input-recall-muted' }, zh ? '正在读取…' : 'Loading…'),
             error && h('p', { role: 'alert', className: 'dsh-input-recall-error' }, error),
+            h('p', { className: 'dsh-input-recall-muted' }, zh ? '插件条目打开管理页，不会为当前消息选择能力' : 'Plugin entries open management; they do not select capabilities for this message'),
+            ['plugins', 'skills'].map(key => {
+              const state = catalogState[key];
+              if (!state) return null;
+              const title = key === 'skills' ? (zh ? '技能' : 'skills') : (zh ? '插件' : 'plugins');
+              if (state.loading) return h('p', { key, role: 'status', className: 'dsh-input-recall-muted' }, zh ? '正在读取' + title + '…' : 'Loading ' + title + '…');
+              if (state.error) return h('div', { key, role: 'alert', className: 'dsh-input-recall-error' }, title + ': ' + state.error,
+                h('button', { type: 'button', onClick: () => setCatalogRetry(value => value + 1) }, zh ? '重试' : 'Retry'));
+              return state.empty ? h('p', { key, role: 'status', className: 'dsh-input-recall-muted' }, zh ? '没有可用' + title : 'No ' + title + ' available') : null;
+            }),
             (rows || status || skillItems || pluginItems) && h('button', { type: 'button', className: 'dsh-input-recall-back', onClick: () => { ++operation.current; setBusy(false); setRows(null); setStatus(false); setSkills(null); setPlugins(null); setError(''); setIndex(0); setQuery(''); } }, '← ', zh ? '返回' : 'Back'),
             status ? h('dl', { className: 'dsh-input-recall-status' }, [...statusLines(zh ? { session: '会话', workspace: '工作区', model: '模型', reasoning: '推理', context: '上下文' } : {}, statusData ?? { sessionId }),
               { key: zh ? '当前目录' : 'Current directory', value: statusData?.cwd ?? '—' },

@@ -1,5 +1,17 @@
 # 更新记录 / Changelog
 
+## [0.2.3](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.3) — 2026-12-07
+
+- 主菜单搜索从前四条预览扩展为完整插件/技能目录，覆盖名称、ID 与说明文字；无查询时仍保留精简预览。
+- 插件目录改用宿主注入的 `profileContext.dir`，移除按源码路径、环境变量和其他 profile 猜测的逻辑；校验包名、去重，并在当前 profile 不可用时返回不泄露本机路径的错误。
+- 菜单区分加载中、空目录与读取失败，提供重试；格式错误的响应不再静默变成空列表，关闭菜单或切换会话后忽略过期结果。
+- 技能插入保留捕获的光标/选区与草稿修订号，拒绝变更后的旧位置。使用带普通正文前缀的原生 `/技能名 ` 手势（如 `使用 /ffmpeg-skill ` / `Use /ffmpeg-skill `），避免同名宿主命令碰撞；它是普通文本，不是 atomic chip，不自动发送消息。
+- 插件条目明确为管理入口，不是当前消息的能力选择或工具调用；修复插件 ID 与菜单动作同名时误走动作分支的问题，管理页失败保留可见错误。
+- 键盘选择跳过禁用项、过滤后校正选中项并滚动到可见位置；不接管原生菜单或输入法组字。
+- 仅将 package 与 lock 根版本同步到 0.2.3，不更换依赖。安装说明和仓库市场元数据统一为 v0.2.3 目标。
+- 验证：103 项自动测试、语法检查与独立代码审查通过；真实 UI QA 11/11 通过，覆盖 94 技能全量搜索、光标/选区、键盘、原生菜单、ID 碰撞及错误恢复；lead 已复核主菜单/中间光标截图无溢出。错误恢复包含模拟 503，状态/模型验证限于 UI 与接口边界。本轮无模型请求，未实证消息提交后的 Host 技能正文加载。
+- Fixes: full-catalog search, authoritative profile identity, visible loading/error/retry states, stale-draft protection, native skill text gestures with a prose prefix, plugin/action ID isolation, and keyboard navigation fixes. 103 automated tests, independent review and 11 real-UI QA cases passed. Error recovery includes a mock 503; status/model checks cover UI/API boundaries only. No model request or post-submission Host skill-loading proof was produced.
+
 ## [0.2.2](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.2) — 2026-12-07
 
 - 添加菜单把「已安装插件」和「技能」提到能力分组之前，主菜单打开即可看到真实插件和技能，而不是只看到一排禁用项。

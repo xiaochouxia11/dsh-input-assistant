@@ -1,6 +1,6 @@
 {
   "name": "dsh-input-recall",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "type": "module",
   "description": "输入助手：引用文件或会话、历史召回与本地补全。",
   "keywords": [

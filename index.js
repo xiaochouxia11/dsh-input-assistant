@@ -9,13 +9,12 @@
  * bodies, file paths or session content.
  */
 
-import { readFile, readdir } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFile } from 'node:fs/promises';
+import { isAbsolute, join } from 'node:path';
 
 export const name = 'dsh-input-recall';
 
-export const inject = ['webServer', 'sessionSkillCatalog'];
+export const inject = ['webServer', 'sessionSkillCatalog', 'profileContext'];
 
 function json(response, status, body) {
   response.writeHead(status, {
@@ -32,44 +31,16 @@ function trusted(request) {
   return site === undefined || site === 'same-origin';
 }
 
-const here = dirname(fileURLToPath(import.meta.url));
-const nodeModules = dirname(here);
-const profileDir = dirname(nodeModules);
-
-async function readProfile() {
-  const candidates = [profileDir].filter(value => typeof value === 'string' && value !== '');
-  for (const dir of candidates) {
-    try {
-      const manifest = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'));
-      if (Array.isArray(manifest?.dsh?.profile?.bundles)) return { dir, manifest };
-    } catch {
-      // try the next candidate
-    }
+async function readProfile(profileContext) {
+  // The launcher owns this identity; shell environment overlays and this
+  // module's location cannot identify the host's active profile reliably.
+  const dir = profileContext?.dir;
+  if (typeof dir !== 'string' || dir.trim() === '' || !isAbsolute(dir)) {
+    throw new Error('Current profile unavailable');
   }
-  // Linked development profiles live beside DSH_HOME, not beside this file.
-  let fallback = null;
-  const normalize = value => String(value).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-  try {
-    const profiles = await readdir(join(profileDir, 'profiles'), { withFileTypes: true });
-    for (const entry of profiles) {
-      if (!entry.isDirectory()) continue;
-      const dir = join(profileDir, 'profiles', entry.name);
-      try {
-        const manifest = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'));
-        const bundles = manifest?.dsh?.profile?.bundles;
-        if (!Array.isArray(bundles) || !bundles.includes(name)) continue;
-        const dependency = manifest?.dependencies?.[name];
-        if (typeof dependency === 'string' && dependency.startsWith('link:')
-          && normalize(dependency.slice(5)) === normalize(here)) return { dir, manifest };
-        fallback ??= { dir, manifest };
-      } catch {
-        // not a profile
-      }
-    }
-  } catch {
-    // no profiles directory
-  }
-  return fallback;
+  const manifest = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'));
+  if (!Array.isArray(manifest?.dsh?.profile?.bundles)) throw new Error('Current profile unavailable');
+  return { dir, manifest };
 }
 
 export function friendlyName(id, pkg) {
@@ -82,12 +53,13 @@ export function friendlyName(id, pkg) {
     part.length <= 3 ? part.toUpperCase() : part[0].toUpperCase() + part.slice(1)).join(' ') || raw;
 }
 
-async function installedPlugins() {
-  const profile = await readProfile();
-  if (profile === null) return [];
-  const bundles = profile.manifest.dsh.profile.bundles;
+async function installedPlugins(profileContext) {
+  const profile = await readProfile(profileContext);
+  const bundles = [...new Set(profile.manifest.dsh.profile.bundles)];
   const rows = await Promise.all(bundles.map(async id => {
-    if (typeof id !== 'string' || id === '' || id.startsWith('@deepseek-ai/')) return null;
+    // Bundle IDs are package names, never arbitrary paths into the profile.
+    if (typeof id !== 'string' || !/^(?:@[a-zA-Z0-9_-]+\/)?[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(id)
+      || id.startsWith('@deepseek-ai/')) return null;
     try {
       const pkg = JSON.parse(await readFile(join(profile.dir, 'node_modules', ...id.split('/'), 'package.json'), 'utf8'));
       const label = friendlyName(id, pkg);
@@ -159,9 +131,10 @@ export function apply(ctx) {
         return;
       }
       try {
-        json(response, 200, { plugins: await installedPlugins() });
-      } catch (error) {
-        json(response, 500, { error: error instanceof Error ? error.message : String(error) });
+        json(response, 200, { plugins: await installedPlugins(ctx.profileContext) });
+      } catch {
+        // Filesystem and JSON errors may contain private paths or raw contents.
+        json(response, 503, { error: 'Current profile catalog unavailable' });
       }
     },
   }), 'dsh-input-recall: installed plugins route');
