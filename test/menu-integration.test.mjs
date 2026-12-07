@@ -5,6 +5,7 @@ globalThis.window={__ModuleLoader__:{load:v=>{loaded=v;}}};
 globalThis.document={querySelector:()=>null,createElement:()=>({dataset:{}}),head:{appendChild(){}},addEventListener(){},removeEventListener(){}};
 await import('../client.js');
 const walk=v=>Array.isArray(v)?v.flatMap(walk):v?.type?[v,...walk(v.children)]:[];
+const textOf=v=>[v?.children].flat(Infinity).map(x=>typeof x==='string'?x:(x?.children?textOf(x):'')).join(' ');
 function harness() {
   const states=[],refs=[],effects=[],slots=new Map(),commands=new Map();let si=0,ri=0,ei=0;
   const React={createElement:(type,props,...children)=>({type,props,children}),useState:initial=>{const i=si++;if(!(i in states))states[i]=initial;return [states[i],v=>{states[i]=typeof v==='function'?v(states[i]):v;}];},useRef:()=>refs[ri++]??=( {current:null} ),useEffect:(fn,deps)=>{const i=ei++;if(!effects[i]||deps.some((x,j)=>x!==effects[i].deps[j])){effects[i]?.off?.();effects[i]={deps,off:fn()};}}};
@@ -21,15 +22,15 @@ function harness() {
 }
 test('Add model drill loads real directory, applies selection and never overwrites draft',async()=>{
   const h=harness();const items=h.open();
-  const model=items.find(v=>v.type==='button'&&(v.children.includes('Model')||v.children.includes('模型')));assert.ok(model);assert.equal(model.props.disabled,false);
+  const model=items.find(v=>v.type==='button'&&(textOf(v).includes('Model')||textOf(v).includes('模型')));assert.ok(model);assert.equal(model.props.disabled,false);
   model.props.onClick({currentTarget:{}});const rows=await h.flush();
-  const option=rows.find(v=>v.type==='button'&&v.children.includes('Actual model'));assert.ok(option);
+  const option=rows.find(v=>v.type==='button'&&textOf(v).includes('Actual model'));assert.ok(option);
   option.props.onClick({currentTarget:{}});await h.flush();assert.deepEqual(h.select,[{provider:'p',model:'m',reasoningEffort:'hi'}]);
 });
 test('Add shows host selection failure instead of reporting false success',async()=>{
-  const h=harness();h.open().find(v=>v.type==='button'&&(v.children.includes('Model')||v.children.includes('模型'))).props.onClick({currentTarget:{}});
+  const h=harness();h.open().find(v=>v.type==='button'&&(textOf(v).includes('Model')||textOf(v).includes('模型'))).props.onClick({currentTarget:{}});
   const rows=await h.flush();h.directory.select=async()=>({ok:false,error:{code:'denied',message:'Blocked'}});
-  rows.find(v=>v.type==='button'&&v.children.includes('Actual model')).props.onClick({currentTarget:{}});
+  rows.find(v=>v.type==='button'&&textOf(v).includes('Actual model')).props.onClick({currentTarget:{}});
   const result=await h.flush();assert.ok(result.some(v=>v.props?.role==='alert'&&v.children.includes('denied: Blocked')));
 });
 test('slash status shares full real status view and IME does not activate keyboard actions',async()=>{

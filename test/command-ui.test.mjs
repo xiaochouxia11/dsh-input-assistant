@@ -90,12 +90,13 @@ test('add menu hands a zero-width revision-guarded span to the native picker', (
     inputActions: {captureInsertion: () => { if (selection instanceof Error) throw selection; return selection; } },
   });
   const walk = value => Array.isArray(value) ? value.flatMap(walk) : value?.type ? [value, ...walk(value.children)] : [];
+  const textOf = value => [value?.children].flat(Infinity).map(child => typeof child === 'string' ? child : (child?.children ? textOf(child) : '')).join(' ');
   const render = () => { stateIndex = refIndex = 0; return walk(node.type(node.props)); };
   const trigger = render().find(row => row.type === 'button');
   trigger.props.onMouseDown({button:0, preventDefault() {}});
   trigger.props.onClick({detail:1});
   selection = {start:0,end:0,draftRev:7};
-  const button = render().find(row => row.type === 'button' && row.children.some(label => label === 'Reference file or session' || label === '引用文件或会话'));
+  const button = render().find(row => row.type === 'button' && (textOf(row).includes('Reference file or session') || textOf(row).includes('引用文件或会话')));
   assert.ok(button);
   assert.equal(button.props.disabled, false);
   button.props.onClick({currentTarget:{closest: () => null}});

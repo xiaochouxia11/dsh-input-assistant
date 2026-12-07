@@ -1,11 +1,23 @@
 {
   "name": "dsh-input-recall",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
-  "description": "输入助手 · 本地历史 — Native references, conversation input history, and local completion for DeepSeek Harness.",
-  "keywords": ["dsh-plugin", "deepseek-harness", "composer", "input-recall", "输入助手", "本地历史"],
-  "repository": { "type": "git", "url": "git+https://github.com/xiaochouxia11/dsh-input-assistant.git" },
-  "bugs": { "url": "https://github.com/xiaochouxia11/dsh-input-assistant/issues" },
+  "description": "输入助手：引用文件或会话、历史召回与本地补全。",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "composer",
+    "input-recall",
+    "输入助手",
+    "本地历史"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xiaochouxia11/dsh-input-assistant.git"
+  },
+  "bugs": {
+    "url": "https://github.com/xiaochouxia11/dsh-input-assistant/issues"
+  },
   "license": "MIT",
   "exports": {
     ".": "./index.js",
@@ -43,5 +55,6 @@
   },
   "scripts": {
     "test": "node --test test"
-  }
+  },
+  "displayName": "输入助手"
 }

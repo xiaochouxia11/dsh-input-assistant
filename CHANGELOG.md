@@ -1,5 +1,14 @@
 # 更新记录 / Changelog
 
+## [0.2.1](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.1) — 2026-12-07
+
+- 添加菜单新增「已安装插件」和「技能」两个真实子列表，数据分别来自当前 profile 的 bundle 清单和当前会话的技能目录，不再把「技能」显示为禁用项。
+- 插件列表显示已安装插件的中文名或包名、一句话说明；技能列表显示技能名和说明，点选后把“使用 <技能名> 技能：”插入输入框。
+- 修复之前添加菜单只显示一排禁用项的问题；菜单宽度 296px，技能名与说明分行省略，避免描述把名称挤没。
+- 宿主端新增两个只读路由：/dsh-input-recall/skills?sessionId= 和 /dsh-input-recall/plugins，只允许本机同源请求，不返回技能正文或文件路径。
+- 验证：74 项自动测试通过；隔离 DSH Web 实例实测插件列表、技能列表和技能插入。桌面版需要重启 DSH 让宿主路由生效。
+- The Add menu now lists installed plugins and current-session skills from real host data. The skill row inserts a “Use <name> skill:” prompt. Two loopback-only read routes serve the lists; no skill bodies or paths are exposed.
+
 ## [0.2.0](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.0) — 2026-12-06
 
 - 输入工具行新增独立的「＋ 添加」入口；宿主提供命令注册接口时，也会注册「添加上下文」。两个入口仅作用于当前会话，不替换宿主原生 `+` 与 `/` 菜单。

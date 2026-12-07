@@ -246,6 +246,12 @@
         if (id === 'plugins' && typeof pluginNavigation?.openList === 'function') return pluginNavigation.openList();
         return layout.selectPanel(id);
       },
+      openBundle(id) {
+        if (typeof id !== 'string' || id === '') throw new Error('Invalid plugin id');
+        if (typeof pluginNavigation?.openBundle === 'function') return pluginNavigation.openBundle(id);
+        if (capabilities().plugins) return this.run('plugins');
+        throw new Error('Host plugin page unavailable');
+      },
     };
   }
   // #endregion panel-adapter
@@ -266,7 +272,9 @@
         { id: 'upload', label: copyText(copy, 'upload', 'Upload attachment'), kind: 'native-upload', available: capabilities?.hasUpload === true, reason: copyText(copy, 'uploadHint', 'Use the native attachment control') },
       ] },
       { id: 'capability', label: copyText(copy, 'groupCapability', 'Capabilities'), items: [
-        panel('skills', 'skills'), panel('plugins', 'plugins'), panel('mcp', 'mcp'), panel('goals', 'goals'), panel('plans', 'plans'), panel('schedules', 'schedules'),
+        { id: 'skills', label: copyText(copy, 'skills', 'Skills'), kind: 'skills', available: capabilities?.hasSkills === true, reason: copyText(copy, 'skillsHint', unavailable) },
+        { id: 'plugins', label: copyText(copy, 'plugins', 'Plugins'), kind: 'plugins', available: capabilities?.hasPlugins === true, reason: copyText(copy, 'pluginsHint', unavailable) },
+        panel('mcp', 'mcp'), panel('goals', 'goals'), panel('plans', 'plans'), panel('schedules', 'schedules'),
       ] },
       { id: 'status', label: copyText(copy, 'groupStatus', 'Status'), items: [
         { id: 'model', label: copyText(copy, 'model', 'Model'), kind: 'model', available: capabilities?.hasModel === true || capabilities?.hasModelPicker === true, reason: unavailable },
@@ -448,6 +456,34 @@
         '.dsh-input-recall-ctx:hover{background:color-mix(in srgb,var(--dsw-alias-label-secondary,#888) 14%,transparent);color:var(--dsw-alias-label-primary,inherit);}',
         '.dsh-input-recall-ctx:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#0f766e);outline-offset:1px;}',
         '.dsh-input-recall-ctx:disabled{opacity:.45;cursor:default;}',
+        '.dsh-input-recall-add{display:inline-flex !important;flex-direction:row !important;flex-wrap:nowrap !important;align-items:center !important;justify-content:center !important;gap:3px !important;width:auto !important;height:24px !important;min-height:0 !important;padding:0 4px !important;border:0 !important;border-radius:7px;background:transparent !important;color:var(--dsw-alias-label-secondary,inherit) !important;font:inherit;font-size:11px;font-weight:500;line-height:1 !important;cursor:pointer;white-space:nowrap !important;transition:background .15s ease,color .15s ease;}',
+        '.dsh-input-recall-add>svg{display:block;flex:none;}',
+        '.dsh-input-recall-add>span{display:inline-block;line-height:1;}',
+        '.dsh-input-recall-add:hover{background:color-mix(in srgb,var(--dsw-alias-label-secondary,#888) 10%,transparent) !important;color:var(--dsw-alias-label-primary,inherit) !important;}',
+        '.dsh-input-recall-add[aria-expanded="true"]{background:color-mix(in srgb,var(--dsw-alias-brand-primary,#0f766e) 12%,transparent) !important;color:var(--dsw-alias-label-primary,inherit) !important;}',
+        '.dsh-input-recall-add:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#0f766e);outline-offset:1px;}',
+        '.dsh-input-recall-add svg{width:12px;height:12px;flex:none;}',
+        '.dsh-input-recall-add .dsh-input-recall-chev{width:10px;height:10px;opacity:.5;}',
+        '.dsh-input-recall-menu{position:absolute;bottom:calc(100% + 8px);left:0;z-index:20;width:min(296px,78vw);max-height:min(440px,50vh);overflow:auto;padding:8px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.3));border-radius:12px;background:var(--dsw-alias-bg-l1,Canvas);color:var(--dsw-alias-label-primary,CanvasText);box-shadow:0 16px 40px rgba(0,0,0,.18),0 2px 8px rgba(0,0,0,.08);}',
+        '.dsh-input-recall-menu input{width:100%;box-sizing:border-box;height:30px;margin:0 0 6px;padding:0 8px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.3));border-radius:7px;background:transparent;color:inherit;font:inherit;font-size:12px;outline:none;}',
+        '.dsh-input-recall-menu input:focus{border-color:var(--dsw-alias-brand-primary,#0f766e);}',
+        '.dsh-input-recall-group{padding:6px 6px 2px;font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.9));}',
+        '.dsh-input-recall-option{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;padding:6px 8px;border:0;border-radius:7px;background:transparent;color:inherit;font:inherit;font-size:12px;line-height:1.35;text-align:left;cursor:pointer;}',
+        '.dsh-input-recall-option:hover,.dsh-input-recall-option[aria-selected="true"]{background:color-mix(in srgb,var(--dsw-alias-label-secondary,#888) 9%,transparent);}',
+        '.dsh-input-recall-option:disabled{opacity:.45;cursor:default;}',
+        '.dsh-input-recall-dot{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.3;flex:none;}',
+        '.dsh-input-recall-option[aria-selected="true"] .dsh-input-recall-dot{opacity:1;background:var(--dsw-alias-brand-primary,#0f766e);}',
+        '.dsh-input-recall-reason{margin-left:auto;font-size:10px;opacity:.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42%;}',
+        '.dsh-input-recall-desc{flex:1 1 0;min-width:0;margin-left:6px;font-size:10px;line-height:1.2;opacity:.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+        '.dsh-input-recall-name{flex:0 0 auto;max-width:48%;min-width:48px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+        '.dsh-input-recall-back{align-self:flex-start;margin:2px 0 4px;padding:3px 6px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,inherit);font:inherit;font-size:11px;cursor:pointer;}',
+        '.dsh-input-recall-back:hover{background:color-mix(in srgb,var(--dsw-alias-label-secondary,#888) 9%,transparent);}',
+        '.dsh-input-recall-status{margin:4px 2px;font-size:12px;}',
+        '.dsh-input-recall-status-row{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;}',
+        '.dsh-input-recall-status dt{color:var(--dsw-alias-label-secondary,inherit);}',
+        '.dsh-input-recall-status dd{margin:0;min-width:0;overflow-wrap:anywhere;}',
+        '.dsh-input-recall-muted{margin:4px 2px;font-size:11px;color:var(--dsw-alias-label-secondary,inherit);}',
+        '.dsh-input-recall-error{margin:4px 2px;font-size:11px;color:var(--dsw-alias-state-error-primary,#c2410c);}',
         '.dsh-input-recall-row{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;}',
         '.dsh-input-recall-preview{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:pre;color:var(--dsw-alias-label-primary,inherit);max-width:42vw;}',
         '.dsh-input-recall-kbd{font:inherit;font-size:11px;padding:0 4px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.3));border-radius:4px;color:var(--dsw-alias-label-secondary,inherit);}',
@@ -458,7 +494,8 @@
 
       function installStyles() {
         if (typeof document === 'undefined') return;
-        if (document.querySelector('style[data-dsh-input-recall]') !== null) return;
+        const existing = document.querySelector('style[data-dsh-input-recall]');
+        if (existing !== null) { existing.textContent = CSS; return; }
         const style = document.createElement('style');
         style.dataset.dshInputRecall = '';
         style.textContent = CSS;
@@ -544,6 +581,8 @@
         const [error, setError] = React.useState('');
         const [busy, setBusy] = React.useState(false);
         const [statusData, setStatusData] = React.useState(null);
+        const [skills, setSkills] = React.useState(null);
+        const [plugins, setPlugins] = React.useState(null);
         const [index, setIndex] = React.useState(0);
         const operation = React.useRef(0);
         const root = React.useRef(null);
@@ -564,7 +603,7 @@
         const loadStatusRef = React.useRef(null);
         React.useEffect(() => {
           setOpen(false);
-          const unsubscribe = menu?.subscribe(kind => { ++operation.current; rememberRef.current(); setQuery(''); setRows(null); setError(''); setBusy(false); setIndex(0); setStatus(kind === 'status'); setOpen(true); if(kind === 'status') void loadStatusRef.current?.(); });
+          const unsubscribe = menu?.subscribe(kind => { ++operation.current; rememberRef.current(); setQuery(''); setRows(null); setSkills(null); setPlugins(null); setError(''); setBusy(false); setIndex(0); setStatus(kind === 'status'); setOpen(true); if(kind === 'status') void loadStatusRef.current?.(); });
           return () => { ++operation.current; unsubscribe?.(); };
         }, [sessionId]);
         React.useEffect(() => {
@@ -578,7 +617,7 @@
         const modelAvailable = props.adapter?.available(sessionId) === true && phase === 'plain';
         const sessionActions = props.adapters?.navigation?.capabilities(sessionId) ?? {};
         const panels = props.adapters?.panel?.capabilities() ?? {};
-        const groups = addGroups(copy, {hasStatus: Boolean(sessionId), hasSessions: canReference, hasModel: modelAvailable, hasReasoning: modelAvailable, panels, sessionActions});
+        const groups = addGroups(copy, {hasStatus: Boolean(sessionId), hasSessions: canReference, hasModel: modelAvailable, hasReasoning: modelAvailable, hasSkills: Boolean(sessionId) && typeof fetch === 'function', hasPlugins: typeof fetch === 'function', panels, sessionActions});
         // Keep true capabilities explicit; addGroups never guesses host panel IDs.
         for (const group of groups) for (const item of group.items) {
           if (item.id === 'reference') item.available = canReference;
@@ -609,6 +648,38 @@
             });
             return;
           }
+          if (item.id === 'skills') {
+            void request(async () => {
+              const response = await fetch('/dsh-input-recall/skills?sessionId=' + encodeURIComponent(sessionId), { credentials: 'same-origin' });
+              const data = await response.json().catch(() => null);
+              if (!response.ok) throw new Error(data?.error || ('HTTP ' + response.status));
+              return Array.isArray(data?.skills) ? data.skills : [];
+            }, list => { setSkills(list); setQuery(''); setIndex(0); });
+            return;
+          }
+          if (item.id === 'plugins') {
+            void request(async () => {
+              const response = await fetch('/dsh-input-recall/plugins', { credentials: 'same-origin' });
+              const data = await response.json().catch(() => null);
+              if (!response.ok) throw new Error(data?.error || ('HTTP ' + response.status));
+              return Array.isArray(data?.plugins) ? data.plugins : [];
+            }, list => { setPlugins(list); setQuery(''); setIndex(0); });
+            return;
+          }
+          if (item.kind === 'plugin') {
+            try { setOpen(false); Promise.resolve(props.adapters?.panel?.openBundle(item.id)).catch(err => setError(err?.message || String(err))); }
+            catch (err) { setError(err?.message || String(err)); }
+            return;
+          }
+          if (item.kind === 'skill') {
+            try {
+              const span = props.inputActions.captureInsertion();
+              const text = `${zh ? '使用 ' : 'Use the '}${item.label}${zh ? ' 技能：' : ' skill: '}`;
+              if (props.inputActions.insertText(text, span) !== true) throw new Error(zh ? '无法插入技能名' : 'Could not insert the skill name');
+              setOpen(false);
+            } catch (err) { setError(err?.message || String(err)); }
+            return;
+          }
           if (item.option) { void request(() => rows.kind === 'model' ? props.adapter.selectModel(sessionId,item.option) : props.adapter.selectReasoning(sessionId,item.option), () => setOpen(false)); return; }
           if (item.kind === 'panel') { void request(() => props.adapters?.panel?.run(item.panel), () => setOpen(false)); return; }
           if (['newSession', 'forkSession', 'archiveSession'].includes(item.id)) {
@@ -616,7 +687,18 @@
             void request(() => props.adapters?.navigation?.run(item.id, sessionId), () => setOpen(false));
           }
         };
-        const visible = rows ? rows.options.filter(row => (row.label+' '+(row.group?.label||'')).toLowerCase().includes(query.trim().toLowerCase())).map(option=>({id:option.id,label:option.label,available:true,option})) : filterAddItems(groups,query);
+        const skillItems = Array.isArray(skills) ? skills.map(skill => ({
+          id: 'skill:' + skill.name, label: skill.name, detail: skill.description || skill.whenToUse || '',
+          kind: 'skill', available: true, group: 'skills', groupLabel: zh ? '技能' : 'Skills',
+        })) : null;
+        const pluginItems = Array.isArray(plugins) ? plugins.map(plugin => ({
+          id: plugin.id, label: plugin.label, detail: plugin.description || '',
+          kind: 'plugin', available: true, group: 'plugins', groupLabel: zh ? '已安装插件' : 'Installed plugins',
+        })) : null;
+        const base = skillItems ?? pluginItems ?? filterAddItems(groups, query);
+        const needle = query.trim().toLowerCase();
+        const visible = rows ? rows.options.filter(row => (row.label+' '+(row.group?.label||'')).toLowerCase().includes(needle)).map(option=>({id:option.id,label:option.label,available:true,option}))
+          : (needle === '' ? base : base.filter(item => (item.label+' '+(item.detail||'')+' '+(item.groupLabel||'')).toLowerCase().includes(needle)));
         const keyboard = event => {
           if(event.nativeEvent?.isComposing || event.isComposing || event.keyCode===229 || event.ctrlKey || event.altKey || event.metaKey) return;
           if(event.key==='Escape') { event.preventDefault();event.stopPropagation();++operation.current;setOpen(false);root.current?.querySelector('button')?.focus(); }
@@ -626,19 +708,49 @@
         const label = zh ? '添加' : 'Add';
         const search = zh ? '搜索添加项' : 'Search actions';
         const [status, setStatus] = React.useState(false);
-        return h('span', {ref:root, style:{position:'relative'}},
-          h('button',{type:'button','aria-expanded':open,onMouseDown:event=>{if(event.button===0 && !open){event.preventDefault();rememberInsertion();}},onClick:event=>{if(!open && event.detail===0)rememberInsertion();++operation.current;setError('');setBusy(false);setRows(null);setIndex(0);setQuery('');setStatus(false);setOpen(!open);}},'＋ ',label),
-          open && h('div',{role:'dialog','aria-label':label,style:{position:'absolute',bottom:'100%',left:0,zIndex:20,width:'min(260px,70vw)',maxHeight:'45vh',overflow:'auto',padding:10,border:'1px solid var(--dsw-alias-border-l1)',background:'var(--dsw-alias-bg-l1,Canvas)',color:'var(--dsw-alias-label-primary,CanvasText)'},onKeyDown:keyboard},
-          h('input',{autoFocus:true,'aria-label':search,placeholder:search,value:query,onChange:e=>{setQuery(e.target.value);setIndex(0);}}),
-          busy && h('p',{role:'status'},zh?'正在读取…':'Loading…'),
-          error && h('p',{role:'alert'},error),
-          (rows || status) && h('button',{type:'button',onClick:()=>{++operation.current;setBusy(false);setRows(null);setStatus(false);setError('');setIndex(0);setQuery('');}},zh?'返回':'Back'),
-          status ? h('dl',null, [...statusLines(zh?{session:'会话',workspace:'工作区',model:'模型',reasoning:'推理',context:'上下文'}:{},statusData ?? {sessionId}),
-            {key:zh?'当前目录':'Current directory',value:statusData?.cwd ?? '—'},
-            {key:zh?'权限':'Permission',value:statusData?.permission ?? '—'}].map(row=>h('div',{key:row.key},h('dt',null,row.key),h('dd',null,row.value)))) :
-            h('div',{role:'listbox','aria-label':rows?(rows.kind==='model'?(zh?'模型':'Models'):(zh?'推理':'Reasoning')):label},
-              visible.length===0 && h('p',{role:'status'},zh?'没有可用选项':'No available options'),
-              visible.map((item,i)=>h('div',{key:item.id},h('button',{type:'button',role:'option','aria-selected':index===i,disabled:busy||!item.available,onClick:event=>pickItem(item,event.currentTarget)},item.option?.active?'✓ ':'',item.label),!item.available && h('small',null,' ',item.reason))))));
+        const grouped = [];
+        for (let i = 0; i < visible.length; i += 1) {
+          const item = visible[i];
+          const groupLabel = rows ? (rows.kind === 'model' ? (zh ? '模型' : 'Models') : (zh ? '推理' : 'Reasoning')) : (item.groupLabel || '');
+          const last = grouped[grouped.length - 1];
+          if (last !== undefined && last.label === groupLabel) last.items.push({ item, index: i });
+          else grouped.push({ label: groupLabel, items: [{ item, index: i }] });
+        }
+        const optionRow = ({ item, index: i }) => h('button', {
+          key: item.id, type: 'button', role: 'option', 'aria-selected': index === i,
+          disabled: busy || !item.available, className: 'dsh-input-recall-option',
+          onClick: event => pickItem(item, event.currentTarget),
+        },
+          h('span', { className: 'dsh-input-recall-dot' }),
+          h('span', { className: 'dsh-input-recall-name' }, item.label),
+          item.detail && h('span', { className: 'dsh-input-recall-desc', title: item.detail }, item.detail),
+          item.option?.active && h('span', { className: 'dsh-input-recall-reason' }, zh ? '当前' : 'Current'),
+          !item.available && item.reason && h('span', { className: 'dsh-input-recall-reason' }, item.reason));
+        return h('span', { ref: root, style: { position: 'relative' } },
+          h('button', {
+            type: 'button', className: 'dsh-input-recall-add', 'aria-expanded': open, 'aria-haspopup': 'menu', title: label,
+            onMouseDown: event => { if (event.button === 0 && !open) { event.preventDefault(); rememberInsertion(); } },
+            onClick: event => { if (!open && event.detail === 0) rememberInsertion(); ++operation.current; setError(''); setBusy(false); setRows(null); setSkills(null); setPlugins(null); setIndex(0); setQuery(''); setStatus(false); setOpen(!open); },
+          },
+            h('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true', focusable: 'false' },
+              h('path', { d: 'M8 3.2v9.6M3.2 8h9.6', fill: 'none', stroke: 'currentColor', strokeWidth: '1.6', strokeLinecap: 'round' })),
+            label,
+            h('svg', { className: 'dsh-input-recall-chev', viewBox: '0 0 12 12', 'aria-hidden': 'true', focusable: 'false' },
+              h('path', { d: 'M2.5 4.5 6 8l3.5-3.5', fill: 'none', stroke: 'currentColor', strokeWidth: '1.4', strokeLinecap: 'round', strokeLinejoin: 'round' }))),
+          open && h('div', { role: 'dialog', 'aria-label': label, className: 'dsh-input-recall-menu', onKeyDown: keyboard },
+            h('input', { autoFocus: true, 'aria-label': search, placeholder: search, value: query, onChange: e => { setQuery(e.target.value); setIndex(0); } }),
+            busy && h('p', { role: 'status', className: 'dsh-input-recall-muted' }, zh ? '正在读取…' : 'Loading…'),
+            error && h('p', { role: 'alert', className: 'dsh-input-recall-error' }, error),
+            (rows || status || skillItems || pluginItems) && h('button', { type: 'button', className: 'dsh-input-recall-back', onClick: () => { ++operation.current; setBusy(false); setRows(null); setStatus(false); setSkills(null); setPlugins(null); setError(''); setIndex(0); setQuery(''); } }, '← ', zh ? '返回' : 'Back'),
+            status ? h('dl', { className: 'dsh-input-recall-status' }, [...statusLines(zh ? { session: '会话', workspace: '工作区', model: '模型', reasoning: '推理', context: '上下文' } : {}, statusData ?? { sessionId }),
+              { key: zh ? '当前目录' : 'Current directory', value: statusData?.cwd ?? '—' },
+              { key: zh ? '权限' : 'Permission', value: statusData?.permission ?? '—' }].map(row => h('div', { key: row.key, className: 'dsh-input-recall-status-row' }, h('dt', null, row.key), h('dd', null, row.value)))) :
+              h('div', { role: 'listbox', 'aria-label': rows ? (rows.kind === 'model' ? (zh ? '模型' : 'Models') : (zh ? '推理' : 'Reasoning')) : label },
+                visible.length === 0 && h('p', { role: 'status', className: 'dsh-input-recall-muted' }, zh ? '没有可用选项' : 'No available options'),
+                grouped.map(group => [
+                  group.label !== '' && h('div', { key: 'group:' + group.label, className: 'dsh-input-recall-group', role: 'presentation' }, group.label),
+                  ...group.items.map(optionRow),
+                ]))));
       }
 
       function referenceReady(props, phase) {
