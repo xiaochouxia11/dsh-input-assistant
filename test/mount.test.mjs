@@ -72,7 +72,7 @@ test('both surfaces register on the documented session slots', () => {
     throw new Error('unexpected require: ' + name);
   });
 
-  assert.deepEqual(plugin.inject, ['slots', 'sessions', 'inputTriggers']);
+  assert.deepEqual(plugin.inject, ['slots', 'sessions', 'inputTriggers', 'conversation']);
   assert.equal(typeof plugin.apply, 'function');
 
   const disposers = [];

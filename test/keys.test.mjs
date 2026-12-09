@@ -51,6 +51,7 @@ function pressUp({ draft = '', phase = 'plain', attachments = [], occurrences = 
   const rows = new Map();
   module.factory(() => react).apply({
     get(name) {
+      if (name === 'conversation') return undefined; // No reference codec in this keyboard-only fixture.
       if (name === 'sessions') return { scope: id => triggerOpen === undefined ? undefined : {id} };
       if (name === 'inputTriggers') return { sessionOf: scope => {
         assert.equal(scope.id, 'one', 'trigger state must be read for this composer only');

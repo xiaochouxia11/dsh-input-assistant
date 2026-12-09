@@ -2,8 +2,8 @@
  * dsh-input-recall — host half.
  *
  * The client module owns the tool-row control, recall history and completion.
- * This host half only exposes the current session's skill catalog to that
- * control, so the Add menu can show real skills instead of a disabled row.
+ * This host half exposes the current session's skill catalog and an explicit
+ * package-to-tool capability directory, never executing or enabling a tool.
  *
  * The route is read-only: it returns names and descriptions, never skill
  * bodies, file paths or session content.
@@ -14,7 +14,46 @@ import { isAbsolute, join } from 'node:path';
 
 export const name = 'dsh-input-recall';
 
-export const inject = ['webServer', 'sessionSkillCatalog', 'profileContext'];
+export const inject = ['webServer', 'sessionSkillCatalog', 'profileContext', 'tools', 'agents'];
+
+// Explicit adapter, verified against dsh-ffmpeg/lib/tools.js. Tool registries
+// expose no package ownership: never infer ownership from a name prefix.
+const PLUGIN_TOOLS = new Map([
+  ['dsh-ffmpeg', Object.freeze([
+    'ffmpeg_health', 'ffmpeg_probe', 'ffmpeg_cut', 'ffmpeg_concat',
+    'ffmpeg_encode', 'ffmpeg_subtitle', 'ffmpeg_extract', 'ffmpeg_gif',
+    'ffmpeg_frames', 'ffmpeg_adjust',
+  ])],
+  // eac-design-world 0.6.1: src/tools.mjs + plugin/host.mjs name prefix.
+  // Read-only comparison surface only; no carrier aliases or production jobs.
+  ['eac-design-world', Object.freeze(['eac_status', 'eac_library_list', 'eac_library_read'])],
+  // dsh-remotion/lib/index.js + media-workbench.js (engine='remotion').
+  ['dsh-remotion', Object.freeze(['remotion_health', 'remotion_project', 'remotion_render'])],
+  // dsh-image-gen/lib/index.js.
+  ['dsh-image-gen', Object.freeze(['generate_image', 'generate_images', 'edit_image', 'decompose_image_layers', 'find_inspiration', 'canvas_state', 'view_canvas'])],
+  // @copylee/dsh-office/lib/index.js.
+  ['@copylee/dsh-office', Object.freeze(['office_open', 'office_status', 'office_read', 'office_edit', 'office_help', 'office_render', 'office_save', 'office_close'])],
+  // dsh-config-manager/lib/core/model-tools.js.
+  ['dsh-config-manager', Object.freeze(['config_backup', 'config_list_snapshots', 'config_restore', 'config_sync_push', 'config_sync_pull', 'config_sync_preview', 'config_sync_apply', 'config_import_plan', 'config_import_apply'])],
+  // dsh-undo-savepoint/lib/index.js.
+  ['dsh-undo-savepoint', Object.freeze(['undo_snapshot', 'undo_note', 'undo_list', 'undo_diff', 'undo_restore', 'undo_prune', 'undo_doctor', 'undo_message_list', 'undo_message', 'undo_compact', 'undo_export', 'undo_import', 'undo_recent', 'undo_safe_mode', 'undo_scan'])],
+  // dsh-design-studio/lib/tools/{assets,preview,handoff,inspect}.js.
+  ['dsh-design-studio', Object.freeze(['preview_page', 'read_design_changes', 'handoff_design', 'compare_design', 'check_design', 'look_design', 'extract_design_system', 'save_frame', 'find_photos', 'find_icons', 'use_icons', 'use_fonts', 'pick_style'])],
+]);
+
+function pluginCapability(plugin, tools, agent) {
+  const names = PLUGIN_TOOLS.get(plugin.id);
+  if (names === undefined) return { ...plugin, status: 'unmapped', callable: false, tools: [] };
+  const available = [];
+  for (const name of names) {
+    // No step admission is fabricated here. Conditional tools conservatively
+    // remain unavailable; only the actual loop may admit those for its step.
+    const definition = tools.executable(name, agent);
+    if (definition?.name !== name) continue;
+    available.push({ name, description: typeof definition.description === 'string' ? definition.description : '' });
+  }
+  return { ...plugin, status: available.length > 0 ? 'callable' : 'unavailable', callable: available.length > 0, tools: available };
+}
 
 function json(response, status, body) {
   response.writeHead(status, {
@@ -130,8 +169,29 @@ export function apply(ctx) {
         json(response, 403, { error: 'forbidden' });
         return;
       }
+      let sessionId;
       try {
-        json(response, 200, { plugins: await installedPlugins(ctx.profileContext) });
+        sessionId = new URL(request.url ?? '/', 'http://localhost').searchParams.get('sessionId') ?? '';
+      } catch {
+        sessionId = '';
+      }
+      if (sessionId.trim() === '' || sessionId.length > 256) {
+        json(response, 400, { error: 'sessionId is required' });
+        return;
+      }
+      try {
+        const agent = ctx.agents.get(sessionId);
+        if (!agent || agent.id !== sessionId) {
+          json(response, 503, { error: 'Current session capabilities unavailable' });
+          return;
+        }
+        const installed = await installedPlugins(ctx.profileContext);
+        // File reads may outlive a Session generation: do not use stale scope.
+        if (ctx.agents.get(sessionId) !== agent) {
+          json(response, 503, { error: 'Current session capabilities unavailable' });
+          return;
+        }
+        json(response, 200, { plugins: installed.map(plugin => pluginCapability(plugin, ctx.tools, agent)) });
       } catch {
         // Filesystem and JSON errors may contain private paths or raw contents.
         json(response, 503, { error: 'Current profile catalog unavailable' });

@@ -42,8 +42,11 @@ async function fixture(t, layout = 'source') {
   const code = source.replaceAll('import.meta.url', JSON.stringify(pathToFileURL(join(moduleDir, 'index.js')).href));
   const mod = await import('data:text/javascript;base64,' + Buffer.from(code + '\n// ' + root).toString('base64'));
   const routes = [];
+  const agent = { id: 'catalog-session' };
   const ctx = {
     profileContext: { dir: current },
+    agents: { get: id => id === 'catalog-session' ? agent : undefined },
+    tools: { executable: () => undefined },
     effect: fn => fn(),
     webServer: { register: route => { routes.push(route); return () => {}; } },
   };
@@ -51,7 +54,7 @@ async function fixture(t, layout = 'source') {
   async function request() {
     let status, body;
     await routes.find(route => route.path.endsWith('/plugins')).handler(
-      { method: 'GET', headers: { host: 'localhost' }, url: '/dsh-input-recall/plugins' },
+      { method: 'GET', headers: { host: 'localhost' }, url: '/dsh-input-recall/plugins?sessionId=catalog-session' },
       { writeHead: code => { status = code; }, end: text => { body = JSON.parse(text); } },
     );
     return { status, body };
@@ -65,7 +68,7 @@ for (const layout of ['source', 'flat', 'scoped', 'pnpm']) {
     const result = await f.request();
     assert.equal(result.status, 200);
     assert.deepEqual(result.body.plugins.map(row => row.id), ['@example/current-bundle']);
-    assert.deepEqual(Object.keys(result.body.plugins[0]).sort(), ['description', 'id', 'label']);
+    assert.deepEqual(Object.keys(result.body.plugins[0]).sort(), ['callable', 'description', 'id', 'label', 'status', 'tools']);
   });
 }
 
@@ -80,7 +83,7 @@ test('explicit invalid current directory fails instead of selecting another prof
 
 test('host profileContext is an explicit dependency', async t => {
   const f = await fixture(t);
-  assert.deepEqual(f.inject, ['webServer', 'sessionSkillCatalog', 'profileContext']);
+  assert.deepEqual(f.inject, ['webServer', 'sessionSkillCatalog', 'profileContext', 'tools', 'agents']);
 });
 
 test('host current profile works without any profile environment variables', async t => {

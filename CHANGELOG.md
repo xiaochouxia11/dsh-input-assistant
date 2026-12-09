@@ -1,5 +1,16 @@
 # 更新记录 / Changelog
 
+## [0.2.4](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.4) — 2026-12-09
+
+- 添加菜单中的技能与已适配插件改为草稿内的原子引用标签：独立引用来源与序列化 codec，不冒充宿主原生技能标签或 Codex 标签。
+- 显式适配 8 个插件：`dsh-ffmpeg`、`dsh-remotion`、`dsh-image-gen`、`@copylee/dsh-office`、`dsh-config-manager`、`dsh-undo-savepoint`、`dsh-design-studio`、`eac-design-world`。EAC 仅适配 `eac_status`、`eac_library_list`、`eac_library_read` 三个只读工具；只按列明工具名通过当前会话 Agent 的 `tools.executable` 校验，不按包名猜归属。
+- 提交时重新读取目录并校验：技能必须仍存在，插件工具名称与说明必须仍可执行且匹配；插件标签序列化为列明精确工具的任务请求，不直接执行工具，不绕过参数、权限与确认。
+- owner-state 提交保护：序列化先让出 microtask 等待宿主 `sending` 发布，之后及每次 `await` 后重验输入框、occurrence、会话 scope 与 input facade 身份；覆盖标准工作区 A→B 迁移，旧标签被拒绝且草稿保留。
+- 未适配插件或当前 Agent 无可执行工具时保持禁用；独立管理入口不构成能力选择或调用成功。
+- 验证：125 项自动测试、语法检查、diff 检查与独立审查通过；真实 React/Lexical 编辑器正常链 QA 6/6 通过。真实 Host 日志核实 `ffmpeg-skill` 正文注入（seq 12）、技能说明读取（seq 22/24）、ffprobe/ffmpeg 退出 0（seq 54/57、78/81，版本 `N-128909-g604ef3784d-20261114`），以及 `eac_status`/`eac_library_list` 调用成功（seq 20–23，total=684，前五 ID 与 Codex 对照一致）。Codex 使用同一 `ffmpeg-skill` 与同一 EAC 底层后端完成对照；两端是不同 carrier，不是两个独立后端。`doctor` 写临时 `e.srt` 的 `PermissionError` 属独立失败，已记录，不归因插件。
+- 版本、安装目标与仓库市场元数据更新为 v0.2.4。
+- English: v0.2.4 ships plugin-owned atomic reference chips for skills and eight explicitly adapted plugins, exact-tool serialization with submission-time revalidation, and an owner-state guard for standard workspace migration. 125 automated tests, independent review and six real-editor checks passed. Real Host logs confirm skill body injection, skill reads, ffprobe/ffmpeg exit 0, and successful read-only EAC calls, matching the Codex comparison using the same skill and EAC backend through a different carrier.
+
 ## [0.2.3](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.3) — 2026-12-07
 
 - 主菜单搜索从前四条预览扩展为完整插件/技能目录，覆盖名称、ID 与说明文字；无查询时仍保留精简预览。

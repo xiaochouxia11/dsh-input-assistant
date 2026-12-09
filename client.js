@@ -256,6 +256,33 @@
   }
   // #endregion panel-adapter
 
+  // #region capability-selection
+  const SELECTION_SOURCE = 'input-assistant-selection';
+  const skillName = name => typeof name === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name);
+  function exactTools(item) {
+    return Array.isArray(item?.tools) ? item.tools.filter(tool => typeof tool?.name === 'string' && /^[A-Za-z0-9_-]+$/.test(tool.name) && typeof tool.description === 'string').map(tool => ({ name: tool.name, description: tool.description })) : [];
+  }
+  function callablePlugin(item) {
+    return item?.callable === true && item.status === 'callable' && exactTools(item).length > 0;
+  }
+  function selectionData(item, sessionId) {
+    if (typeof sessionId !== 'string' || !sessionId) throw new Error('Selection session unavailable');
+    if (item.kind === 'skill' && skillName(item.label)) return { kind: 'skill', id: item.label, label: item.label, sessionId };
+    if (item.kind === 'plugin' && callablePlugin(item)) return { kind: 'plugin', id: item.id, label: item.label, sessionId, tools: exactTools(item) };
+    throw new Error('Capability selection unavailable');
+  }
+  function parseSelection(ref) {
+    const data = JSON.parse(ref);
+    if (!data || !['skill', 'plugin'].includes(data.kind) || typeof data.id !== 'string' || !data.id || typeof data.label !== 'string' || !data.label || typeof data.sessionId !== 'string' || !data.sessionId || (data.kind === 'skill' && (!skillName(data.id) || data.id !== data.label))) throw new Error('Invalid capability selection');
+    if (data.kind === 'plugin' && (!exactTools(data).length || exactTools(data).length !== data.tools.length)) throw new Error('Invalid plugin tools');
+    return data;
+  }
+  function selectionClipboard(ref) {
+    const data = parseSelection(ref);
+    return data.kind === 'skill' ? '/' + data.id : '[' + data.label + ']';
+  }
+  // #endregion capability-selection
+
   // #region composer-commands
   function copyText(copy, key, fallback) {
     return typeof copy?.[key] === 'string' && copy[key] !== '' ? copy[key] : fallback;
@@ -638,7 +665,7 @@
               if (!controller.signal.aborted) setCatalogState(state => ({ ...state, [key]: { loading: false, error: err?.message || String(err) } }));
             }
           };
-          void load('/dsh-input-recall/plugins', 'plugins', setPreviewPlugins);
+          void load('/dsh-input-recall/plugins?sessionId=' + encodeURIComponent(sessionId), 'plugins', setPreviewPlugins);
           if (sessionId) void load('/dsh-input-recall/skills?sessionId=' + encodeURIComponent(sessionId), 'skills', setPreviewSkills);
           return () => controller.abort();
         }, [open, sessionId, catalogRetry]);
@@ -653,14 +680,16 @@
           if (item.id === 'reference') item.available = canReference;
           if (item.id === 'model' || item.id === 'reasoning') item.available = modelAvailable;
         }
+        const selectionReady = canReference && props.selection?.available === true;
+        const pluginRow = plugin => ({ ...plugin, kind: 'plugin',
+          available: selectionReady && callablePlugin(plugin), detail: plugin.description || '',
+          reason: plugin.status === 'unmapped' ? (zh ? '尚未适配调用' : 'Calling not adapted yet') : (zh ? '当前会话不可调用' : 'Unavailable in this session'),
+        });
         const previewGroups = [];
         if (previewPlugins.length > 0) {
           previewGroups.push({
             id: 'pluginsInstalled', label: zh ? '已安装插件' : 'Installed plugins',
-            items: (query.trim() ? previewPlugins : previewPlugins.slice(0, 4)).map(plugin => ({
-              id: plugin.id, label: plugin.label, detail: plugin.description || '', description: plugin.description || '',
-              kind: 'plugin', available: true,
-            })).concat([{ id: 'allPlugins', label: zh ? '查看全部插件' : 'All plugins', kind: 'drill', drill: 'plugins', available: true }]),
+            items: (query.trim() ? previewPlugins : previewPlugins.slice(0, 4)).map(pluginRow).concat([{ id: 'allPlugins', label: zh ? '查看全部插件' : 'All plugins', kind: 'drill', drill: 'plugins', available: true }]),
           });
         }
         if (previewSkills.length > 0) {
@@ -668,7 +697,7 @@
             id: 'skillsPreview', label: zh ? '技能' : 'Skills',
             items: (query.trim() ? previewSkills : previewSkills.slice(0, 4)).map(skill => ({
               id: 'skill:' + skill.name, label: skill.name, detail: skill.description || skill.whenToUse || '',
-              description: skill.description || skill.whenToUse || '', kind: 'skill', available: phase === 'plain' && typeof props.inputActions?.insertText === 'function',
+              description: skill.description || skill.whenToUse || '', kind: 'skill', available: selectionReady,
             })).concat([{ id: 'allSkills', label: zh ? '查看全部技能' : 'All skills', kind: 'drill', drill: 'skills', available: true }]),
           });
         }
@@ -691,11 +720,14 @@
         loadStatusRef.current = loadStatus;
         const pickItem = (item, anchor) => {
           if (busy || item.available !== true) return;
-          if (item.kind === 'plugin') {
-            void request(() => {
-              if (typeof props.adapters?.panel?.openBundle !== 'function') throw new Error('Host plugin page unavailable');
-              return props.adapters.panel.openBundle(item.id);
-            }, () => setOpen(false));
+          if (item.kind === 'plugin' || item.kind === 'skill') {
+            try {
+              const current = props.inputActions.captureInsertion();
+              const span = insertion.current;
+              if (!selectionReady || !span || span.sessionId !== sessionId || span.draftRev !== current.draftRev) throw new Error(zh ? '草稿已变化，请回到输入框重新打开菜单' : 'Draft changed; return to the composer and reopen the menu');
+              props.selection.insert(item, sessionId, span);
+              setOpen(false);
+            } catch (err) { setError(err?.message || String(err)); }
             return;
           }
           if (item.id === 'reference') {
@@ -723,7 +755,7 @@
           }
           if (item.id === 'plugins') {
             void request(async () => {
-              const response = await fetch('/dsh-input-recall/plugins', { credentials: 'same-origin' });
+              const response = await fetch('/dsh-input-recall/plugins?sessionId=' + encodeURIComponent(sessionId), { credentials: 'same-origin' });
               const data = await response.json().catch(() => null);
               if (!response.ok) throw new Error(data?.error || ('HTTP ' + response.status));
               if (!Array.isArray(data?.plugins)) throw new Error('Invalid plugins catalog');
@@ -736,7 +768,7 @@
             void request(async () => {
               const url = target === 'skills'
                 ? '/dsh-input-recall/skills?sessionId=' + encodeURIComponent(sessionId)
-                : '/dsh-input-recall/plugins';
+                : '/dsh-input-recall/plugins?sessionId=' + encodeURIComponent(sessionId);
               const response = await fetch(url, { credentials: 'same-origin' });
               const data = await response.json().catch(() => null);
               if (!response.ok) throw new Error(data?.error || ('HTTP ' + response.status));
@@ -748,23 +780,6 @@
             });
             return;
           }
-          if (item.kind === 'skill') {
-            try {
-              const current = props.inputActions.captureInsertion();
-              const span = insertion.current;
-              if (phase !== 'plain' || !span || span.sessionId !== sessionId || span.draftRev !== current.draftRev) {
-                throw new Error(zh ? '草稿已变化，请回到输入框重新打开菜单' : 'Draft changed; return to the composer and reopen the menu');
-              }
-              if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.label)) throw new Error(zh ? '技能名称无效' : 'Invalid skill name');
-              // Match the host's native skill gesture, including its whitespace boundary.
-              const before = draft.slice(0, span.start);
-              const prefix = before.slice(before.lastIndexOf('\n') + 1).trim() === '' ? (zh ? '使用 ' : 'Use ') : !/\s$/.test(before) ? ' ' : '';
-              const text = prefix + '/' + item.label + ' ';
-              if (props.inputActions.insertText(text, { start: span.start, end: span.end, draftRev: span.draftRev }) !== true) throw new Error(zh ? '无法插入技能名' : 'Could not insert the skill name');
-              setOpen(false);
-            } catch (err) { setError(err?.message || String(err)); }
-            return;
-          }
           if (item.option) { void request(() => rows.kind === 'model' ? props.adapter.selectModel(sessionId,item.option) : props.adapter.selectReasoning(sessionId,item.option), () => setOpen(false)); return; }
           if (item.kind === 'panel') { void request(() => props.adapters?.panel?.run(item.panel), () => setOpen(false)); return; }
           if (['newSession', 'forkSession', 'archiveSession'].includes(item.id)) {
@@ -774,11 +789,10 @@
         };
         const skillItems = Array.isArray(skills) ? skills.map(skill => ({
           id: 'skill:' + skill.name, label: skill.name, detail: skill.description || skill.whenToUse || '',
-          kind: 'skill', available: phase === 'plain' && typeof props.inputActions?.insertText === 'function', group: 'skills', groupLabel: zh ? '技能' : 'Skills',
+          kind: 'skill', available: selectionReady, group: 'skills', groupLabel: zh ? '技能' : 'Skills',
         })) : null;
         const pluginItems = Array.isArray(plugins) ? plugins.map(plugin => ({
-          id: plugin.id, label: plugin.label, detail: plugin.description || '',
-          kind: 'plugin', available: true, group: 'plugins', groupLabel: zh ? '已安装插件' : 'Installed plugins',
+          ...pluginRow(plugin), group: 'plugins', groupLabel: zh ? '已安装插件' : 'Installed plugins',
         })) : null;
         const base = skillItems ?? pluginItems ?? filterAddItems(groups, query);
         const needle = query.trim().toLowerCase();
@@ -839,7 +853,11 @@
             h('input', { autoFocus: true, 'aria-label': search, placeholder: search, value: query, onChange: e => { setQuery(e.target.value); setIndex(0); } }),
             busy && h('p', { role: 'status', className: 'dsh-input-recall-muted' }, zh ? '正在读取…' : 'Loading…'),
             error && h('p', { role: 'alert', className: 'dsh-input-recall-error' }, error),
-            h('p', { className: 'dsh-input-recall-muted' }, zh ? '插件条目打开管理页，不会为当前消息选择能力' : 'Plugin entries open management; they do not select capabilities for this message'),
+            h('p', { className: 'dsh-input-recall-muted' }, zh ? '选择能力作为输入标签；发送时核实可调用工具。未适配项请使用独立管理入口。' : 'Select a capability tag; callable tools are checked again on send. Unadapted entries have separate management controls.'),
+            (plugins ?? previewPlugins).filter(plugin => needle === '' || (plugin.id + ' ' + plugin.label).toLowerCase().includes(needle)).map(plugin => h('button', {
+              key: 'manage:' + plugin.id, type: 'button', className: 'dsh-input-recall-back', disabled: busy || typeof props.adapters?.panel?.openBundle !== 'function',
+              onClick: () => { void request(() => props.adapters.panel.openBundle(plugin.id), () => setOpen(false)); },
+            }, (zh ? '管理 ' : 'Manage ') + plugin.label)),
             ['plugins', 'skills'].map(key => {
               const state = catalogState[key];
               if (!state) return null;
@@ -1224,7 +1242,7 @@
       }
 
       return {
-        inject: ['slots', 'sessions', 'inputTriggers'],
+        inject: ['slots', 'sessions', 'inputTriggers', 'conversation'],
         apply(ctx) {
           installStyles();
           const t = copyOf(ctx);
@@ -1264,11 +1282,70 @@
             });
           }
           const disposers = [];
+          const track = (value) => { if (typeof value === 'function') disposers.push(value); return value; };
           let disposed = false;
-          const track = (value) => {
-            if (typeof value === 'function') disposers.push(value);
-            return value;
+          const serializationControllers = new Set();
+          const conversation = ctx.get('conversation');
+          const selection = { available: typeof inputTriggers?.registerSource === 'function' && typeof conversation?.input?.for === 'function',
+            insert(item, sessionId, span) {
+              if (disposed || !this.available) throw new Error('Capability selection unavailable');
+              const data = selectionData(item, sessionId);
+              const ref = JSON.stringify(data);
+              const actx = sessions.scope(sessionId);
+              if (!actx || typeof actx.bail !== 'function' || actx.bail(actx, 'slash/input-insert-reference', {
+                reference: { source: SELECTION_SOURCE, ref, label: data.label, clipboardText: selectionClipboard(ref) },
+                span: { start: span.start, end: span.end, draftRev: span.draftRev },
+              }) !== true) throw new Error('Could not insert capability selection');
+              // A focus failure must not reinterpret an already committed edit as a failed insertion.
+              try { conversation.input.for(actx).focus(); } catch (error) { console.warn('[dsh-input-recall] cannot focus composer:', error); }
+            },
           };
+          if (selection.available) track(inputTriggers.registerSource({
+            trigger: '/', name: SELECTION_SOURCE, candidates: async () => [], onPick: () => undefined,
+            codec: { clipboardText: selectionClipboard, async serialize(ref, signal) {
+              const data = parseSelection(ref);
+              if (disposed || signal?.aborted) throw new Error('Capability serialization aborted');
+              const ownerScope = sessions.scope(data.sessionId);
+              // The codec has no caller-session parameter. Admit only a live owner send
+              // that still contains this chip; workspace migration clears the old owner.
+              // This bounds the normal migration path, not arbitrary concurrent copies.
+              const ownerInput = ownerScope ? conversation.input.for(ownerScope) : undefined;
+              const check = () => {
+                if (disposed || signal?.aborted) throw new Error('Capability serialization aborted');
+                const state = ownerInput?.state?.getSnapshot();
+                if (!ownerScope || sessions.scope(data.sessionId) !== ownerScope || !ownerInput || conversation.input.for(ownerScope) !== ownerInput || state?.phase !== 'sending' || !Array.isArray(state.occurrences) || !state.occurrences.some(occurrence => occurrence.source === SELECTION_SOURCE && occurrence.ref === ref)) {
+                  throw new Error('Capability owner changed; remove the tag and select it again in this conversation');
+                }
+              };
+              // Host executes default-sink before publishing its new public sending
+              // state (facade.run). Resume after that synchronous publication.
+              await Promise.resolve();
+              check();
+              const controller = new AbortController();
+              const abort = () => controller.abort();
+              signal?.addEventListener('abort', abort, { once: true });
+              serializationControllers.add(controller);
+              try {
+                const key = data.kind === 'skill' ? 'skills' : 'plugins';
+                const response = await fetch('/dsh-input-recall/' + key + '?sessionId=' + encodeURIComponent(data.sessionId), { credentials: 'same-origin', signal: controller.signal });
+                check();
+                const catalog = await response.json();
+                check();
+                if (!response.ok || !Array.isArray(catalog?.[key])) throw new Error(catalog?.error || 'Capability catalog unavailable');
+                if (data.kind === 'skill') {
+                  if (!catalog.skills.some(skill => skill.name === data.id)) throw new Error('Selected skill unavailable');
+                  return ' 使用 /' + data.id + ' ';
+                }
+                const current = catalog.plugins.find(plugin => plugin.id === data.id);
+                if (!callablePlugin(current) || data.tools.some(tool => !exactTools(current).some(live => live.name === tool.name && live.description === tool.description))) throw new Error('Selected plugin tools unavailable');
+                return '\n使用所选插件 ' + data.label + ' 的以下精确工具完成当前任务（仅在任务需要时调用，不要仅复述包名；仍遵守工具参数、权限和确认要求）：\n' + data.tools.map(tool => '- ' + tool.name + ': ' + tool.description).join('\n') + '\n';
+              } finally {
+                signal?.removeEventListener('abort', abort);
+                serializationControllers.delete(controller);
+              }
+            } },
+          }));
+
 
           try {
             track(ctx.slots.inject(SLOT_LEFT, () => ctx.slots.register(
@@ -1302,7 +1379,7 @@
           } });
           track(ctx.slots.inject(SLOT_LEFT, () => ctx.slots.register(
             { name: SLOT_LEFT, id: 'dsh-input-recall:add', order: 21 },
-            props => h(AddMenuButton, { ...props, t, sessions, inputTriggers, adapter, adapters: adaptersRef.current, menu: menuFor(props.sessionId) }),
+            props => h(AddMenuButton, { ...props, t, sessions, inputTriggers, selection, adapter, adapters: adaptersRef.current, menu: menuFor(props.sessionId) }),
           )));
           if (typeof ctx.inject === 'function') ctx.inject(['commandUi'], scope => {
             const commands = scope.commandUi ?? scope.get?.('commandUi');
@@ -1326,6 +1403,8 @@
           const dispose = () => {
             if (disposed) return;
             disposed = true;
+            for (const controller of serializationControllers) controller.abort();
+            serializationControllers.clear();
             listeners.clear();
             for (const off of disposers.splice(0)) {
               try {
