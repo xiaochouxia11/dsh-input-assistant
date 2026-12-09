@@ -4,6 +4,8 @@
 
 Open the native file or conversation picker from the composer toolbar, recall earlier inputs, and complete repeated text locally. The native `+` and slash menus stay intact. No extra model requests or API key.
 
+> **v0.2.5 fix:** The Add menu now fully resets submenu and search state on close or session switch; outside pointerdown closes it in the capture phase; height is capped at `min(440px, 50vh)` so it cannot cover its trigger. 125 automated tests and isolated UI checks pass. The v0.2.4 capability-chip baseline is unchanged.
+>
 > **Verification for v0.2.4:** 125 automated tests pass; six real React/Lexical editor checks pass; real Host logs confirm `ffmpeg-skill` body injection, skill reads, ffprobe/ffmpeg exit 0, and successful read-only `eac_status`/`eac_library_list` calls. Codex used the same skill and the same underlying EAC backend; the two implementations are different carriers, not two independent backends. Public market indexing is still external.
 
 ## v0.2.3: historical fixes
@@ -55,7 +57,7 @@ When a draft matches an earlier input, the remainder appears beneath the compose
 
 ## Install and remove
 
-Add `github:xiaochouxia11/dsh-input-assistant#v0.2.4` in the DeepSeek Harness plugin manager. Alternatively, add `dsh-input-recall-0.2.4.tgz` or its download URL from the [v0.2.4 release](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.4), not the automatically generated source ZIP. The previous [v0.2.3 release](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.3) remains available. If prompted, fully quit and reopen the desktop app. Disable or remove the plugin from the manager; no conversation data needs to be removed.
+Add `github:xiaochouxia11/dsh-input-assistant#v0.2.5` in the DeepSeek Harness plugin manager. Alternatively, add `dsh-input-recall-0.2.5.tgz` or its download URL from the [v0.2.5 release](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.5), not the automatically generated source ZIP. The previous [v0.2.4 release](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.4) remains available. If prompted, fully quit and reopen the desktop app. Disable or remove the plugin from the manager; no conversation data needs to be removed.
 
 ## Migrate from this project's v0.1.0
 

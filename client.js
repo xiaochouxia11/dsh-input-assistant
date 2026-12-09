@@ -640,11 +640,16 @@
           const unsubscribe = menu?.subscribe(kind => { ++operation.current; rememberRef.current(); setQuery(''); setRows(null); setSkills(null); setPlugins(null); setError(''); setBusy(false); setIndex(0); setStatus(kind === 'status'); setOpen(true); if(kind === 'status') void loadStatusRef.current?.(); });
           return () => { ++operation.current; unsubscribe?.(); };
         }, [sessionId]);
+        const resetMenu = () => {
+          ++operation.current;
+          setBusy(false); setOpen(false); setRows(null); setStatus(false);
+          setSkills(null); setPlugins(null); setError(''); setIndex(0); setQuery('');
+        };
         React.useEffect(() => {
           if (!open) return;
-          const dismiss = event => { if (!root.current?.contains(event.target)) { ++operation.current; setBusy(false); setOpen(false); } };
-          document.addEventListener('pointerdown', dismiss);
-          return () => document.removeEventListener('pointerdown', dismiss);
+          const dismiss = event => { if (!root.current?.contains(event.target)) resetMenu(); };
+          document.addEventListener('pointerdown', dismiss, true);
+          return () => document.removeEventListener('pointerdown', dismiss, true);
         }, [open]);
         React.useEffect(() => {
           if (!open) return;
@@ -806,7 +811,7 @@
         }, [open, selectedIndex, selectionKey]);
         const keyboard = event => {
           if(event.nativeEvent?.isComposing || event.isComposing || event.keyCode===229 || event.ctrlKey || event.altKey || event.metaKey) return;
-          if(event.key==='Escape') { event.preventDefault();event.stopPropagation();++operation.current;setOpen(false);root.current?.querySelector('button')?.focus(); }
+          if(event.key==='Escape') { event.preventDefault();event.stopPropagation();resetMenu();root.current?.querySelector('button')?.focus(); }
           if(event.key==='ArrowDown' || event.key==='ArrowUp') {
             event.preventDefault(); event.stopPropagation();
             const enabled = visible.map((item, i) => item.available === true ? i : -1).filter(i => i >= 0);
@@ -842,14 +847,14 @@
           h('button', {
             type: 'button', className: 'dsh-input-recall-add', 'aria-expanded': open, 'aria-haspopup': 'menu', title: label,
             onMouseDown: event => { if (event.button === 0 && !open) { event.preventDefault(); rememberInsertion(); } },
-            onClick: event => { if (!open && event.detail === 0) rememberInsertion(); ++operation.current; setError(''); setBusy(false); setRows(null); setSkills(null); setPlugins(null); setIndex(0); setQuery(''); setStatus(false); setOpen(!open); },
+            onClick: event => { if (!open && event.detail === 0) rememberInsertion(); resetMenu(); setOpen(!open); },
           },
             h('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true', focusable: 'false' },
               h('path', { d: 'M8 3.2v9.6M3.2 8h9.6', fill: 'none', stroke: 'currentColor', strokeWidth: '1.6', strokeLinecap: 'round' })),
             label,
             h('svg', { className: 'dsh-input-recall-chev', viewBox: '0 0 12 12', 'aria-hidden': 'true', focusable: 'false' },
               h('path', { d: 'M2.5 4.5 6 8l3.5-3.5', fill: 'none', stroke: 'currentColor', strokeWidth: '1.4', strokeLinecap: 'round', strokeLinejoin: 'round' }))),
-          open && h('div', { role: 'dialog', 'aria-label': label, className: 'dsh-input-recall-menu', onKeyDown: keyboard },
+          open && h('div', { role: 'dialog', 'aria-label': label, className: 'dsh-input-recall-menu', style: { maxHeight: 'min(440px, 50vh)', overflowY: 'auto' }, onKeyDown: keyboard },
             h('input', { autoFocus: true, 'aria-label': search, placeholder: search, value: query, onChange: e => { setQuery(e.target.value); setIndex(0); } }),
             busy && h('p', { role: 'status', className: 'dsh-input-recall-muted' }, zh ? '正在读取…' : 'Loading…'),
             error && h('p', { role: 'alert', className: 'dsh-input-recall-error' }, error),

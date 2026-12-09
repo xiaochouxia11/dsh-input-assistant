@@ -1,5 +1,13 @@
 # 更新记录 / Changelog
 
+## [0.2.5](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.5) — 2026-12-10
+
+- 修复 Add 菜单进入“全部插件/全部技能”后状态残留：关闭、Escape、外部点击和切换会话都会清空子菜单、搜索词、行数据与错误状态，重开回到根菜单。
+- 外部点击改为捕获阶段监听，避免宿主输入框先拦截 `pointerdown` 导致菜单无法关闭；点击触发按钮仍由按钮自身切换。
+- 菜单高度用内联 `max-height:min(440px,50vh)` + `overflow-y:auto` 兜底，不再因旧样式缓存而覆盖触发按钮。
+- 验证：125 项自动测试通过；隔离 QA 实测 `CLOSED_AFTER_OUTSIDE=true`、`ROOT_AFTER_REOPEN=true`、`SUBMENU_AFTER_REOPEN=false`、`CLOSED_AFTER_ESCAPE=true`。
+- English: Fixes stale Add-menu submenu/search state, closes on outside pointerdown in capture phase, and caps the menu height so it cannot cover its trigger. 125 automated tests and isolated UI checks pass.
+
 ## [0.2.4](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.4) — 2026-12-09
 
 - 添加菜单中的技能与已适配插件改为草稿内的原子引用标签：独立引用来源与序列化 codec，不冒充宿主原生技能标签或 Codex 标签。

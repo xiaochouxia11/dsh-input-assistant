@@ -4,6 +4,8 @@
 
 给 DeepSeek Harness 的会话输入框加一个轻量入口：用原生选择器引用文件或会话，用历史输入找回常用写法。不替换宿主的 `+` 或 `/` 菜单，不需要模型或 API Key。
 
+> **v0.2.5 修复**：Add 菜单关闭或切换会话时完整重置子菜单与搜索状态；外部点击改为捕获阶段关闭；菜单高度限制为 `min(440px, 50vh)`，不再遮挡触发按钮。125 项自动测试与隔离 QA（外部关闭、重开回到根菜单、Escape 关闭）通过。v0.2.4 的能力标签与真实对照仍是当前基线。
+>
 > **v0.2.4 的验证范围**：125 项自动测试通过；真实 React/Lexical 编辑器正常链 QA 6/6 通过；真实 Host 日志核实 `ffmpeg-skill` 正文注入、技能说明读取、ffprobe/ffmpeg 退出 0，以及 `eac_status`/`eac_library_list` 只读调用成功。Codex 使用同一技能与同一 EAC 底层后端完成对照；两端是不同 carrier，不是两个独立后端。市场收录仍需外部索引更新。
 
 ## v0.2.3：历史修复范围
@@ -55,7 +57,7 @@ v0.2.4 将下列改动纳入发行版；v0.2.3 的普通文本手势与管理入
 
 ## 安装与卸载
 
-在 DeepSeek Harness 的插件管理中添加 `github:xiaochouxia11/dsh-input-assistant#v0.2.4`。也可以从 [v0.2.4 发布页](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.4) 下载 `dsh-input-recall-0.2.4.tgz`，将文件或下载链接添加到插件管理；不要使用 GitHub 自动生成的源码 ZIP。需要上一发行版时仍可使用 [v0.2.3 发布页](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.3)。
+在 DeepSeek Harness 的插件管理中添加 `github:xiaochouxia11/dsh-input-assistant#v0.2.5`。也可以从 [v0.2.5 发布页](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.5) 下载 `dsh-input-recall-0.2.5.tgz`，将文件或下载链接添加到插件管理；不要使用 GitHub 自动生成的源码 ZIP。需要上一发行版时仍可使用 [v0.2.4 发布页](https://github.com/xiaochouxia11/dsh-input-assistant/releases/tag/v0.2.4)。
 
 看到插件管理页的「输入助手」后，回到会话，在输入框下方工具行找回形针。如果插件管理提示需要重启，桌面版请完全退出后重开。停用或卸载时，在同一个插件管理页操作；无需清理会话或重新安装 DSH。
 

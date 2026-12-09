@@ -9,12 +9,12 @@
       "url": "https://github.com/xiaochouxia11/dsh-input-assistant",
       "category": "ui",
       "description": {
-        "en": "v0.2.4: native references, local history/completion, plugin/skill capability chips, eight explicitly adapted plugins with exact-tool serialization and submission-time revalidation, and draft-safe workspace migration. EAC covers only three read-only tools. 125 automated tests and real Host skill/EAC evidence passed.",
-        "zh": "v0.2.4：原生引用、本地历史与补全、插件/技能能力标签、8 个显式适配插件的精确工具序列化与提交时重验，以及工作区迁移草稿保护。EAC 仅覆盖三个只读工具。125 项自动测试与真实 Host 技能/EAC 证据已通过。"
+        "en": "v0.2.5: native references, local history/completion, plugin/skill capability chips, and a Add menu that resets cleanly and closes on outside click. 125 automated tests; v0.2.4 real Host skill/EAC evidence unchanged.",
+        "zh": "v0.2.5：原生引用、本地历史与补全、插件/技能能力标签，以及会完整复位并支持外部点击关闭的添加菜单。125 项自动测试通过；v0.2.4 的真实 Host 技能/EAC 证据不变。"
       },
-      "tarball": "https://github.com/xiaochouxia11/dsh-input-assistant/releases/download/v0.2.4/dsh-input-recall-0.2.4.tgz",
-      "version": "0.2.4",
-      "install": "dsh plugin --profile desktop add github:xiaochouxia11/dsh-input-assistant#v0.2.4",
+      "tarball": "https://github.com/xiaochouxia11/dsh-input-assistant/releases/download/v0.2.5/dsh-input-recall-0.2.5.tgz",
+      "version": "0.2.5",
+      "install": "dsh plugin --profile web add github:xiaochouxia11/dsh-input-assistant#v0.2.5",
       "added": "2026-12-04"
     }
   ]
